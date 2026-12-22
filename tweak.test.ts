@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
-import { type TweakParam, tweakElement } from './tweak'
+import { TWEAK_CSS, type Tweak, type TweakParam, tweakElement } from './tweak'
 
 const PARAMS: TweakParam[] = [
   { key: 'zoom', label: 'zoom', group: 'shape', min: 0.2, max: 5, step: 0.01 },
@@ -156,5 +156,100 @@ describe('Jenny: profiles', () => {
     const again = setup()
     expect(again.values.zoom).toBe(4)
     expect(profileButtons(again.panel).slice(0, -1).map(b => b.getAttribute('aria-pressed'))).toEqual(['false', 'true'])
+  })
+})
+
+// "make sure teranos/tweak uses the new elements"
+describe('Jenny: the space and the text sizes in tweak are the package’s', () => {
+  test('groups stand lg apart, the rows of one group md', () => {
+    const { panel } = setup()
+    expect(panel.dataset.gap).toBe('lg')
+    const groups = [...panel.querySelectorAll('.tweak-rows')] as HTMLElement[]
+    expect(groups.map(g => g.dataset.gap)).toEqual(['md', 'md'])
+    expect(groups.map(g => g.querySelectorAll('.tweak-row').length)).toEqual([2, 1])
+  })
+
+  test('tweak’s own look says no gap, margin or text size', () => {
+    for (const said of ['gap:', 'margin', 'font-size']) expect(TWEAK_CSS).not.toContain(said)
+  })
+})
+
+// "tweak now also has access to togle"
+describe('Tim: a tweak that is on or off is a switch', () => {
+  const WITH_SWITCH: Tweak[] = [
+    { key: 'zoom', label: 'zoom', group: 'shape', min: 0.2, max: 5, step: 0.01 },
+    { key: 'rings', label: 'rings', group: 'shape', on: 'shown', off: 'hidden' },
+  ]
+  const settled = () => new Promise(done => setTimeout(done, 0))
+
+  function switched(onChange: (v: Record<string, number | boolean>) => void = () => {}) {
+    const values: Record<string, number | boolean> = { zoom: 1, rings: true }
+    const element = tweakElement({ params: WITH_SWITCH, values, onChange, onError: () => {}, onReset: () => { values.rings = true } })
+    const panel = element.renderContent()
+    const flip = panel.querySelector('[data-switch="tweak-rings"]') as HTMLButtonElement
+    return { values, panel, flip }
+  }
+
+  test('it is the package’s switch, both ends written on it, at the current value', () => {
+    const { flip } = switched()
+    expect(flip.getAttribute('role')).toBe('switch')
+    expect([...flip.querySelectorAll('[data-switch-end]')].map(e => e.textContent)).toEqual(['shown', 'hidden'])
+    expect(flip.getAttribute('aria-checked')).toBe('true')
+  })
+
+  test('pressing it changes the value and reports it', async () => {
+    const seen: (number | boolean)[] = []
+    const { values, flip } = switched(v => seen.push(v.rings))
+    flip.click()
+    await settled()
+    expect(values.rings).toBe(false)
+    expect(seen).toEqual([false])
+    expect(flip.getAttribute('aria-checked')).toBe('false')
+  })
+
+  test('it is kept: a new tweak on the same page starts from it', async () => {
+    switched().flip.click()
+    await settled()
+    const again = switched()
+    expect(again.values.rings).toBe(false)
+    expect(again.flip.getAttribute('aria-checked')).toBe('false')
+  })
+
+  test('each profile keeps its own, and reset puts it back', async () => {
+    const { values, panel, flip } = switched()
+    const profile = (n: number) => ([...panel.querySelectorAll('.tweak-profiles button')] as HTMLButtonElement[]).at(n)!
+    profile(-1).click()
+    flip.click()
+    await settled()
+    profile(0).click()
+    expect([values.rings, flip.getAttribute('aria-checked')]).toEqual([true, 'true'])
+    profile(1).click()
+    expect([values.rings, flip.getAttribute('aria-checked')]).toEqual([false, 'false'])
+    ;(panel.querySelector('.tweak-actions button') as HTMLButtonElement).click()
+    expect([values.rings, flip.getAttribute('aria-checked')]).toEqual([true, 'true'])
+  })
+})
+
+describe('Spike: a switch that cannot do what it was pressed for', () => {
+  const RINGS: Tweak[] = [{ key: 'rings', label: 'rings', group: 'shape', on: 'shown', off: 'hidden' }]
+
+  test('what the page throws is said beside the switch, and the value is what it was', async () => {
+    const values: Record<string, number | boolean> = { rings: true }
+    const panel = tweakElement({
+      params: RINGS, values, onError: () => {}, onReset: () => {},
+      onChange: () => { throw new Error('the rings are not drawn yet') },
+    }).renderContent()
+    ;(panel.querySelector('[role="switch"]') as HTMLButtonElement).click()
+    await new Promise(done => setTimeout(done, 0))
+    expect(panel.querySelector('[data-switch-said]')?.textContent).toBe('the rings are not drawn yet')
+    expect(values.rings).toBe(true)
+    expect(localStorage.getItem(`tweak:${location.pathname}`)).toBeNull()
+  })
+
+  test('something kept that is not on or off is left out', () => {
+    localStorage.setItem(`tweak:${location.pathname}`, JSON.stringify({ current: '1', profiles: { 1: { rings: 0.4 } } }))
+    const values: Record<string, number | boolean> = { rings: true }
+    tweakElement({ params: RINGS, values, onChange: () => {}, onError: () => {}, onReset: () => {} })
+    expect(values.rings).toBe(true)
   })
 })

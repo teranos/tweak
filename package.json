@@ -2,11 +2,18 @@
   "name": "tweak",
   "description": "tweak: every adjustable number of a piece, as an element",
   "type": "module",
-  "exports": "./tweak.ts",
+  "exports": {
+    ".": "./tweak.ts",
+    "./page": "./page.ts"
+  },
   "peerDependencies": {
-    "@jsr/teranos__elements": "1.36.2"
+    "@jsr/teranos__elements": "1.43.1"
   },
   "devDependencies": {
     "happy-dom": "20.0.11"
+  },
+  "scripts": {
+    "example": "bun examples/serve.ts",
+    "build": "bun build page-global.ts --target=browser --format=iife --outfile=dist/tweak.js"
   }
 }

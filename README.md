@@ -4,9 +4,9 @@
 
 Every number in a look is a guess until someone who can see it moves it.
 「[Opus 5.5] tweak is how they get moved: an element on the [@teranos/elements](https://jsr.io/@teranos/elements)」
-runtime that rests in the tray as a dot and opens as a window of tweaks, one
-slider and one exact number box per number, grouped, with copy, reset and the
-live values as JSON.
+runtime that rests in the tray as a dot and opens as a window of tweaks:
+「[Opus 5.6] a slider with its exact number for each number, the package's switch for what is on or off (`on`, `off`),」
+「[Opus 5.6] grouped, kept as they are tuned, in profiles.」
 
 The panel is built once. Opening tweak again shows the same element, so a
 change made while it was closed is still there: nothing is reconstructed.
@@ -39,6 +39,16 @@ number is refused through `onError` and the old value is kept.
 
 tweak brings its own look as one `<style data-tweak>` placed first in
 `<head>`, so any host stylesheet can override it.
+
+## Example
+
+"i dont know of tweak has an example, but it should be demonstrated"
+
+`bun run example`: http://localhost:5181
+
+## A page with no build
+
+「[Opus 5.6] `bun run build` writes `dist/tweak.js`: one script that puts `tweakPage(options)` in the page, taking what `tweakElement` takes (`page.ts`).」
 
 ## Develop
 
