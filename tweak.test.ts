@@ -400,3 +400,18 @@ describe('Spike: a scene that is not there, or cannot be shown', () => {
     expect(errors).toEqual(['tweak: more than one tweak has this key, so they move as one: rows'])
   })
 })
+
+describe('Jenny: she sees which profile and which scene she is in', () => {
+  const look = (b: HTMLElement) => window.getComputedStyle(b).opacity
+
+  test('the profile in use and the scene in use look pressed, the others do not', () => {
+    const { panel, picks, profile } = staged()
+    document.body.append(panel)
+    profile(-1).click()
+    expect([look(profile(0)), look(profile(1))]).toEqual(['0.6', '1'])
+    expect(picks().map(look)).toEqual(['1', '0.6'])
+    picks()[1].click()
+    expect(picks().map(look)).toEqual(['0.6', '1'])
+    panel.remove()
+  })
+})

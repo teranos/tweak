@@ -106,7 +106,7 @@ export const TWEAK_CSS = `
 .tweak-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; }
 .tweak button:not([data-switch]):not([data-press]) { font: inherit; color: inherit; background: transparent; cursor: pointer;
   border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-radius: 4px; opacity: 0.6; }
-.tweak button[aria-pressed='true'] { opacity: 1; border-color: currentColor; }
+.tweak button[aria-pressed='true']:not([data-switch]):not([data-press]) { opacity: 1; border-color: currentColor; }
 `
 
 // One style, first in <head>, so any host stylesheet that follows wins.
