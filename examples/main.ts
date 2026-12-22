@@ -5,7 +5,7 @@ import { tweakPage } from '../page'
 // 「[Opus 5.6] A piece of rings, every number of it a slider and each either-or a switch. Tune it, press + for a second profile, reload.」
 
 // "not as profiles per se, but more like scenes"
-// The piece has two scenes, rings and spokes, each with numbers of its own; radius, the line and the motion are of both.
+// 「[Fable 5.2] The piece has two scenes, rings and spokes, each with numbers of its own; radius, the line and the motion are of both.」
 const START = { scene: 'rings', rings: 9, radius: 0.36, petals: 5, wave: 0.12, twist: 0.35, spokes: 36, inner: 0.35, sway: 0.2, width: 1.2, light: 0.7, moving: true, dots: false }
 const look = { ...START }
 
