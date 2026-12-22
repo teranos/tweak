@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
-import { TWEAK_CSS, type Tweak, type TweakParam, tweakElement } from './tweak'
+import { TWEAK_CSS, type Tweak, type TweakParam, type TweakScene, tweakElement } from './tweak'
 
 const PARAMS: TweakParam[] = [
   { key: 'zoom', label: 'zoom', group: 'shape', min: 0.2, max: 5, step: 0.01 },
@@ -251,5 +251,152 @@ describe('Spike: a switch that cannot do what it was pressed for', () => {
     const values: Record<string, number | boolean> = { rings: true }
     tweakElement({ params: RINGS, values, onChange: () => {}, onError: () => {}, onReset: () => {} })
     expect(values.rings).toBe(true)
+  })
+})
+
+// "not as profiles per se, but more like scenes"
+// "it would change the tweak parameters as well."
+const STAGE: TweakScene[] = [
+  { name: 'specks', params: [{ key: 'many', label: 'how many', group: 'the dark', min: 0, max: 12, step: 1 }] },
+  {
+    name: 'lines',
+    params: [
+      { key: 'rows', label: 'rows', group: 'the dark', min: 1, max: 40, step: 1 },
+      { key: 'dashed', label: 'drawn', group: 'the dark', on: 'dashed', off: 'whole' },
+    ],
+  },
+]
+
+type Staged = Record<string, number | boolean | string>
+
+function staged(o: { scene?: string; onChange?: (v: Staged) => void; scenes?: TweakScene[] } = {}) {
+  const values: Staged = { zoom: 1, folds: 3, hue: 0, many: 6, rows: 12, dashed: true }
+  if (o.scene) values.scene = o.scene
+  const changes: Staged[] = []
+  const errors: string[] = []
+  const panel = tweakElement({
+    params: PARAMS,
+    scenes: o.scenes ?? STAGE,
+    values,
+    onChange: v => {
+      o.onChange?.(v)
+      changes.push({ ...v })
+    },
+    onError: (where, e) => errors.push(`${where}: ${e instanceof Error ? e.message : String(e)}`),
+    onReset: () => {},
+  }).renderContent()
+  const picks = () => [...panel.querySelectorAll('.tweak-scenes button')] as HTMLButtonElement[]
+  const inUse = () => picks().map(b => b.getAttribute('aria-pressed'))
+  const own = (name: string) => panel.querySelector(`.tweak-scene[data-scene='${name}']`) as HTMLElement
+  const slider = (name: string) => own(name).querySelector('input') as HTMLInputElement
+  const profile = (n: number) => ([...panel.querySelectorAll('.tweak-profiles button')] as HTMLButtonElement[]).at(n)!
+  return { values, changes, errors, panel, picks, inUse, own, slider, profile }
+}
+
+describe('Jenny: scenes, each with tweaks of its own', () => {
+  test('one press per scene, in order; a piece that names none is in the first', () => {
+    const { values, picks, inUse } = staged()
+    expect(picks().map(b => b.textContent)).toEqual(['specks', 'lines'])
+    expect(values.scene).toBe('specks')
+    expect(inUse()).toEqual(['true', 'false'])
+  })
+
+  test('a piece that names its scene is in it', () => {
+    const { values, inUse } = staged({ scene: 'lines' })
+    expect(values.scene).toBe('lines')
+    expect(inUse()).toEqual(['false', 'true'])
+  })
+
+  test('only the tweaks of the scene in use are shown, under the scenes and above what every scene has', () => {
+    const { panel, own } = staged()
+    expect([own('specks').hidden, own('lines').hidden]).toEqual([false, true])
+    expect([...panel.children].map(c => c.className)).toEqual([
+      'tweak-profiles', 'tweak-scenes', 'tweak-scene', 'tweak-scene', 'tweak-rows', 'tweak-rows', 'tweak-actions',
+    ])
+    expect(own('lines').querySelector('.tweak-group')?.textContent).toBe('the dark')
+  })
+
+  test('pressing a scene puts the piece in it, reports it, and shows its tweaks', () => {
+    const { values, changes, picks, inUse, own } = staged()
+    picks()[1].click()
+    expect(values.scene).toBe('lines')
+    expect(changes.at(-1)?.scene).toBe('lines')
+    expect(inUse()).toEqual(['false', 'true'])
+    expect([own('specks').hidden, own('lines').hidden]).toEqual([true, false])
+  })
+
+  test('a tweak of a scene moves its value like any other', () => {
+    const { values, changes, picks, slider } = staged()
+    picks()[1].click()
+    set(slider('lines'), '20', 'input')
+    expect(values.rows).toBe(20)
+    expect(changes.at(-1)?.rows).toBe(20)
+  })
+
+  test('the scene and what was tuned in it are kept: a new tweak on the same page starts there', () => {
+    const first = staged()
+    first.picks()[1].click()
+    set(first.slider('lines'), '20', 'input')
+    const again = staged()
+    expect([again.values.scene, again.values.rows]).toEqual(['lines', 20])
+    expect(again.inUse()).toEqual(['false', 'true'])
+    expect(again.own('lines').hidden).toBe(false)
+  })
+
+  test('each profile keeps its own scene, and picking one brings it back', () => {
+    const { values, picks, inUse, profile } = staged()
+    profile(-1).click()
+    picks()[1].click()
+    profile(0).click()
+    expect([values.scene, inUse()]).toEqual(['specks', ['true', 'false']])
+    profile(1).click()
+    expect([values.scene, inUse()]).toEqual(['lines', ['false', 'true']])
+  })
+
+  test('a profile kept before there were scenes is in the scene the piece starts in', () => {
+    localStorage.setItem(`tweak:${location.pathname}`, JSON.stringify({ current: '1', profiles: { 1: { zoom: 2 }, 2: { zoom: 4 } } }))
+    const { values, picks, profile } = staged()
+    expect([values.zoom, values.scene]).toEqual([2, 'specks'])
+    picks()[1].click()
+    profile(1).click()
+    expect([values.zoom, values.scene]).toEqual([4, 'specks'])
+    profile(0).click()
+    expect([values.zoom, values.scene]).toEqual([2, 'lines'])
+  })
+
+  test('a piece with no scenes has no scene row, and no scene among its values', () => {
+    const { panel, values } = setup()
+    expect(panel.querySelector('.tweak-scenes')).toBeNull()
+    expect('scene' in values).toBe(false)
+  })
+})
+
+describe('Spike: a scene that is not there, or cannot be shown', () => {
+  test('a scene that was kept and is no longer one is left out: the piece is in its own', () => {
+    localStorage.setItem(`tweak:${location.pathname}`, JSON.stringify({ current: '1', profiles: { 1: { zoom: 2, scene: 'gone' } } }))
+    const { values, inUse } = staged()
+    expect([values.zoom, values.scene]).toEqual([2, 'specks'])
+    expect(inUse()).toEqual(['true', 'false'])
+  })
+
+  test('what the piece throws on its way into a scene is said, it is in the scene it was in, and nothing is kept', () => {
+    const { values, errors, picks, inUse, own } = staged({
+      onChange: v => {
+        if (v.scene === 'lines') throw new Error('the lines are not drawn yet')
+      },
+    })
+    picks()[1].click()
+    expect(errors).toEqual(['tweak: the scene lines could not be shown: the lines are not drawn yet'])
+    expect(values.scene).toBe('specks')
+    expect(inUse()).toEqual(['true', 'false'])
+    expect([own('specks').hidden, own('lines').hidden]).toEqual([false, true])
+    expect(localStorage.getItem(`tweak:${location.pathname}`)).toBeNull()
+  })
+
+  test('two tweaks with one key are said: they would move as one', () => {
+    const { errors } = staged({
+      scenes: [...STAGE, { name: 'rings', params: [{ key: 'rows', label: 'rings', group: 'the dark', min: 1, max: 9, step: 1 }] }],
+    })
+    expect(errors).toEqual(['tweak: more than one tweak has this key, so they move as one: rows'])
   })
 })

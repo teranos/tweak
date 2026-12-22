@@ -4,7 +4,9 @@ import { tweakPage } from '../page'
 // "i dont know of tweak has an example, but it should be demonstrated"
 // 「[Opus 5.6] A piece of rings, every number of it a slider and each either-or a switch. Tune it, press + for a second profile, reload.」
 
-const START = { rings: 9, radius: 0.36, petals: 5, wave: 0.12, twist: 0.35, width: 1.2, light: 0.7, moving: true, dots: false }
+// "not as profiles per se, but more like scenes"
+// The piece has two scenes, rings and spokes, each with numbers of its own; radius, the line and the motion are of both.
+const START = { scene: 'rings', rings: 9, radius: 0.36, petals: 5, wave: 0.12, twist: 0.35, spokes: 36, inner: 0.35, sway: 0.2, width: 1.2, light: 0.7, moving: true, dots: false }
 const look = { ...START }
 
 const broke = document.getElementById('broke')!
@@ -39,7 +41,18 @@ function draw(now: number): void {
   g.lineWidth = look.width
   g.lineCap = 'round'
   g.setLineDash(look.dots ? [0, look.width * 4] : [])
-  for (let i = 1; i <= look.rings; i++) {
+  if (look.scene === 'spokes') {
+    const reach = Math.min(w, h) * look.radius
+    g.strokeStyle = `rgb(226 232 255 / ${look.light})`
+    g.beginPath()
+    for (let i = 0; i < look.spokes; i++) {
+      const a = (i / look.spokes + turned) * Math.PI * 2
+      const from = reach * look.inner * (1 + look.sway * Math.sin(i * 2.4))
+      g.moveTo(w / 2 + Math.cos(a) * from, h / 2 + Math.sin(a) * from)
+      g.lineTo(w / 2 + Math.cos(a) * reach, h / 2 + Math.sin(a) * reach)
+    }
+    g.stroke()
+  } else for (let i = 1; i <= look.rings; i++) {
     const out = i / look.rings
     g.strokeStyle = `rgb(226 232 255 / ${look.light * (1.1 - out * 0.8)})`
     g.beginPath()
@@ -63,15 +76,30 @@ const first = localStorage.getItem('tweak-open:tweak-example') === null
 tweakPage({
   keep: 'tweak-example',
   params: [
-    { key: 'rings', label: 'rings', group: 'shape', min: 1, max: 24, step: 1 },
     { key: 'radius', label: 'radius', group: 'shape', min: 0.1, max: 0.48, step: 0.01 },
-    { key: 'petals', label: 'petals', group: 'shape', min: 0, max: 12, step: 1 },
-    { key: 'wave', label: 'wave', group: 'shape', min: 0, max: 0.4, step: 0.01 },
-    { key: 'twist', label: 'twist', group: 'shape', min: 0, max: 1, step: 0.01 },
     { key: 'width', label: 'line width', group: 'line', min: 0.4, max: 5, step: 0.1 },
     { key: 'light', label: 'light', group: 'line', min: 0.1, max: 1, step: 0.01 },
     { key: 'dots', label: 'drawn as', group: 'line', on: 'dots', off: 'lines' },
     { key: 'moving', label: 'rings', group: 'motion', on: 'moving', off: 'still' },
+  ],
+  scenes: [
+    {
+      name: 'rings',
+      params: [
+        { key: 'rings', label: 'rings', group: 'rings', min: 1, max: 24, step: 1 },
+        { key: 'petals', label: 'petals', group: 'rings', min: 0, max: 12, step: 1 },
+        { key: 'wave', label: 'wave', group: 'rings', min: 0, max: 0.4, step: 0.01 },
+        { key: 'twist', label: 'twist', group: 'rings', min: 0, max: 1, step: 0.01 },
+      ],
+    },
+    {
+      name: 'spokes',
+      params: [
+        { key: 'spokes', label: 'spokes', group: 'spokes', min: 3, max: 120, step: 1 },
+        { key: 'inner', label: 'where they start', group: 'spokes', min: 0, max: 0.95, step: 0.01 },
+        { key: 'sway', label: 'sway', group: 'spokes', min: 0, max: 1, step: 0.01 },
+      ],
+    },
   ],
   values: look,
   onChange: wake,
