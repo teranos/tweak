@@ -50,7 +50,7 @@ tweak brings its own look as one `<style data-tweak>` placed first in
 
 「[Opus 5.6] `bun run build` writes `dist/tweak.js`: one script that puts `tweakPage(options)` in the page, taking what `tweakElement` takes (`page.ts`).」
 
-## On a Claude artifact
+## 「[Opus 5.6] On a Claude artifact」
 
 "would you not say that Claude artifacts and tweak would be a natural combo to support well?"
 
