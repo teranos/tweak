@@ -1,4 +1,5 @@
 import { configureElements, tray } from '@jsr/teranos__elements'
+import { type ArtifactTweakOptions, tweakForArtifact } from './artifact'
 import { type TweakOptions, type TweakValues, tweakElement } from './tweak'
 
 // 「[Opus 5.6] tweak on a page that has nothing else on elements: the tray, tweak in it, and whether it was open, kept.」
@@ -37,4 +38,11 @@ export function tweakPage<V extends TweakValues>(o: TweakOptions<V>): void {
   tray.init()
   // 「[Opus 5.6] At the right edge, beside the dot it opens from: what is tuned stands in the middle, and is not under it.」
   tray.add({ ...tweakElement(o), defaultX: Math.max(0, innerWidth - 380), defaultY: 24 })
+}
+
+// "would you not say that Claude artifacts and tweak would be a natural combo to support well?"
+// 「[Opus 5.6] The same on a Claude artifact: in the tray for its owner, and not there for anyone else.」
+export async function tweakArtifact<V extends TweakValues>(o: ArtifactTweakOptions<V>): Promise<void> {
+  const mine = await tweakForArtifact(o)
+  if (mine) tweakPage(mine)
 }

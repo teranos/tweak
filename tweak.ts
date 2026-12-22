@@ -1,4 +1,4 @@
-import { type Element, gapAt, sizeText, switchFrom } from '@jsr/teranos__elements'
+import { type Element, gapAt, pressFrom, sizeText, switchFrom } from '@jsr/teranos__elements'
 
 // 「[Opus 5.5] tweak: every adjustable number of a piece, as an element. It rests in the tray」
 // as a dot and opens as a window of tweaks. The panel is built once and the
@@ -38,6 +38,20 @@ export interface TweakOptions<V extends TweakValues = TweakValues> {
   onReset: () => void
   // 「[Opus 5.5] Where tweak keeps the values, so a reload comes back to them. One per page by default.」
   keep?: string
+  // "somehow possible to lock it in what i set it to ?"
+  // 「[Opus 5.6] Makes what is tuned the page's own. Given, tweak has a lock, held while what is tuned is what is locked.」
+  onLock?: (values: V) => void | Promise<void>
+  locked?: () => TweakValues
+  // 「[Opus 5.6] Where it is kept, when not in this browser.」
+  store?: TweakStore
+}
+
+export interface TweakStore {
+  /** 「[Opus 5.6] What was kept, or null.」 */
+  read(): unknown
+  write(kept: Kept): void
+  /** 「[Opus 5.6] Told what was written from elsewhere.」 */
+  watch?(next: (raw: unknown) => void): void
 }
 
 // tweak's own look. The glyph element carries an inline white-space: nowrap
@@ -73,8 +87,8 @@ export const TWEAK_CSS = `
 .tweak input[type='range']::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: currentColor; }
 :where([data-element-id='tweak']) .title-bar { display: flex; align-items: center; box-sizing: border-box; width: 100%; height: 32px; padding: 0 8px; flex-shrink: 0; cursor: move; user-select: none; }
 :where([data-element-id='tweak']) .title-bar button { font: inherit; color: inherit; background: transparent; border: 0; opacity: 0.6; cursor: pointer; }
-.tweak-actions { display: flex; justify-content: flex-end; }
-.tweak button:not([data-switch]) { font: inherit; color: inherit; background: transparent; cursor: pointer;
+.tweak-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; }
+.tweak button:not([data-switch]):not([data-press]) { font: inherit; color: inherit; background: transparent; cursor: pointer;
   border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-radius: 4px; opacity: 0.6; }
 .tweak button[aria-pressed='true'] { opacity: 1; border-color: currentColor; }
 `
@@ -96,13 +110,35 @@ function ensureStyle(): void {
 // "and tweak should have profiles,"
 // "and + should create new profile"
 // 「[Opus 5.5] Kept as profiles, each its own values, and which one is in use.」
-interface Kept {
+export interface Kept {
   current: string
   profiles: Record<string, TweakValues>
 }
 
+export function browserStore(keep: string | undefined, onError: TweakOptions['onError']): TweakStore {
+  const where = `tweak:${keep ?? location.pathname}`
+  return {
+    read() {
+      try {
+        const text = localStorage.getItem(where)
+        return text === null ? null : JSON.parse(text)
+      } catch (e) {
+        onError(`tweak: could not read what was kept at ${where}`, e)
+        return null
+      }
+    },
+    write(kept) {
+      try {
+        localStorage.setItem(where, JSON.stringify(kept))
+      } catch (e) {
+        onError(`tweak: could not keep the values at ${where}`, e)
+      }
+    },
+  }
+}
+
 function keeper(o: TweakOptions) {
-  const where = `tweak:${o.keep ?? location.pathname}`
+  const store = o.store ?? browserStore(o.keep, o.onError)
   const kept: Kept = { current: '1', profiles: {} }
   // 「[Opus 5.5] What was kept, pulled into each tweak's range; what is not a number is left out.」
   const usable = (raw: unknown): TweakValues => {
@@ -116,38 +152,30 @@ function keeper(o: TweakOptions) {
     }
     return values
   }
-  const write = () => {
-    try {
-      localStorage.setItem(where, JSON.stringify(kept))
-    } catch (e) {
-      o.onError(`tweak: could not keep the values at ${where}`, e)
+  const write = () => store.write(kept)
+  const take = (raw: unknown) => {
+    if (raw === null || raw === undefined) return
+    kept.profiles = {}
+    const r = raw as Partial<Kept>
+    if (r && typeof r === 'object' && r.profiles && typeof r.profiles === 'object') {
+      for (const [name, values] of Object.entries(r.profiles)) kept.profiles[name] = usable(values)
+      kept.current = typeof r.current === 'string' && r.current in kept.profiles ? r.current : Object.keys(kept.profiles)[0] ?? '1'
+    } else {
+      // 「[Opus 5.5] Kept before there were profiles: that is the first one.」
+      kept.profiles['1'] = usable(raw)
+    }
+    const values = kept.profiles[kept.current]
+    if (values && Object.keys(values).length) {
+      Object.assign(o.values, values)
+      o.onChange(o.values)
     }
   }
   return {
-    restore() {
-      let raw: unknown
-      try {
-        const text = localStorage.getItem(where)
-        if (text === null) return
-        raw = JSON.parse(text)
-      } catch (e) {
-        o.onError(`tweak: could not read what was kept at ${where}`, e)
-        return
-      }
-      const r = raw as Partial<Kept>
-      if (r && typeof r === 'object' && r.profiles && typeof r.profiles === 'object') {
-        for (const [name, values] of Object.entries(r.profiles)) kept.profiles[name] = usable(values)
-        kept.current = typeof r.current === 'string' && r.current in kept.profiles ? r.current : Object.keys(kept.profiles)[0] ?? '1'
-      } else {
-        // 「[Opus 5.5] Kept before there were profiles: that is the first one.」
-        kept.profiles['1'] = usable(raw)
-      }
-      const values = kept.profiles[kept.current]
-      if (values && Object.keys(values).length) {
-        Object.assign(o.values, values)
-        o.onChange(o.values)
-      }
-    },
+    restore: () => take(store.read()),
+    watch: (then: () => void) => store.watch?.(raw => {
+      take(raw)
+      then()
+    }),
     save() {
       kept.profiles[kept.current] = { ...o.values }
       write()
@@ -200,7 +228,7 @@ export function tweakElement<V extends TweakValues>(options: TweakOptions<V>): E
   }
 }
 
-function switchRow(o: TweakOptions, kept: Keeper, p: TweakSwitch, shown: (() => void)[]): HTMLElement {
+function switchRow(o: TweakOptions, kept: Keeper, p: TweakSwitch, shown: (() => void)[], showLock: () => void): HTMLElement {
   const row = document.createElement('div')
   row.className = 'tweak-row'
   gapAt(row, 'md')
@@ -223,6 +251,7 @@ function switchRow(o: TweakOptions, kept: Keeper, p: TweakSwitch, shown: (() => 
         throw e
       }
       kept.save()
+      showLock()
     },
   })
   shown.push(() => flip.set(o.values[p.key] === true))
@@ -240,6 +269,20 @@ function build(o: TweakOptions, kept: Keeper): HTMLElement {
   const showAll = () => {
     for (const show of shown) show()
   }
+  const { onLock } = o
+  const lock = onLock && pressFrom({
+    id: 'tweak-lock',
+    title: 'lock',
+    does: async () => {
+      await onLock(o.values)
+      showLock()
+    },
+  })
+  const showLock = () => {
+    const locked = o.locked?.()
+    lock?.hold(locked && o.params.every(p => locked[p.key] === o.values[p.key]) ? 'this is what is locked' : null)
+  }
+  shown.push(showLock)
 
   const profiles = document.createElement('div')
   profiles.className = 'tweak-profiles'
@@ -285,7 +328,7 @@ function build(o: TweakOptions, kept: Keeper): HTMLElement {
       }
     }
     if (isSwitch(p)) {
-      rows.append(switchRow(o, kept, p, shown))
+      rows.append(switchRow(o, kept, p, shown, showLock))
       continue
     }
     const row = document.createElement('label')
@@ -310,6 +353,7 @@ function build(o: TweakOptions, kept: Keeper): HTMLElement {
       exact.textContent = String(o.values[p.key])
       kept.save()
       o.onChange(o.values)
+      showLock()
     })
     row.append(name, range, exact)
     rows.append(row)
@@ -318,16 +362,20 @@ function build(o: TweakOptions, kept: Keeper): HTMLElement {
   const actions = document.createElement('div')
   actions.className = 'tweak-actions'
   gapAt(actions, 'md')
-  const reset = document.createElement('button')
-  reset.textContent = 'reset'
-  reset.addEventListener('click', () => {
-    o.onReset()
-    showAll()
-    kept.save()
+  const reset = pressFrom({
+    id: 'tweak-reset',
+    title: 'reset',
+    does: () => {
+      o.onReset()
+      showAll()
+      kept.save()
+    },
   })
-  actions.append(reset)
+  actions.append(reset.element)
+  if (lock) actions.append(lock.element)
   panel.append(actions)
-  showProfiles()
+  showAll()
+  kept.watch(showAll)
   return panel
 }
 

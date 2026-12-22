@@ -1,4 +1,4 @@
-import { tweakPage } from './page'
+import { tweakArtifact, tweakPage } from './page'
 
-// 「[Opus 5.6] For a page with no build: one script, and tweakPage is there.」
-;(globalThis as unknown as { tweakPage: typeof tweakPage }).tweakPage = tweakPage
+// 「[Opus 5.6] For a page with no build: one script, and tweakPage and tweakArtifact are there.」
+Object.assign(globalThis, { tweakPage, tweakArtifact })
