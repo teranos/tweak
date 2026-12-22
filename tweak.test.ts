@@ -415,3 +415,101 @@ describe('Jenny: she sees which profile and which scene she is in', () => {
     panel.remove()
   })
 })
+
+// "this way the parameters you choose are all consequential"
+function attended(onAt?: (key: string | null) => void) {
+  const told: (string | null)[] = []
+  const errors: string[] = []
+  const panel = tweakElement({
+    params: [...PARAMS, { key: 'dashed', label: 'drawn', group: 'colour', on: 'dashed', off: 'whole' }],
+    values: { zoom: 1, folds: 3, hue: 0, dashed: true },
+    onChange: () => {},
+    onError: (where, e) => errors.push(`${where}: ${e instanceof Error ? e.message : String(e)}`),
+    onReset: () => {},
+    onAt: onAt ?? (key => told.push(key)),
+  }).renderContent()
+  const page = document.createElement('main')
+  document.body.append(page, panel)
+  const sliders = [...panel.querySelectorAll('input[type="range"]')] as HTMLInputElement[]
+  const pointer = (on: Element, type: string, pointerType = 'mouse') =>
+    on.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { pointerType }))
+  const done = () => {
+    page.remove()
+    panel.remove()
+  }
+  return { told, errors, panel, page, sliders, pointer, done }
+}
+
+describe('Jenny: the page is told which tweak she is at', () => {
+  test('the pointer over a row is at its tweak, and over anything else at none', () => {
+    const { told, panel, page, sliders, pointer, done } = attended()
+    pointer(sliders[0], 'pointerover')
+    pointer(sliders[2], 'pointerover')
+    pointer(panel.querySelector('.tweak-group')!, 'pointerover')
+    pointer(sliders[1], 'pointerover')
+    pointer(page, 'pointerover')
+    expect(told).toEqual(['zoom', 'hue', null, 'folds', null])
+    done()
+  })
+
+  test('a switch is a tweak she can be at like any other', () => {
+    const { told, panel, pointer, done } = attended()
+    pointer(panel.querySelector("[data-tweak-key='dashed'] span")!, 'pointerover')
+    expect(told).toEqual(['dashed'])
+    done()
+  })
+
+  test('a slider she drags is hers while the pointer strays off it, and let go she is where the pointer is', () => {
+    const { told, page, sliders, pointer, done } = attended()
+    pointer(sliders[0], 'pointerover')
+    pointer(sliders[0], 'pointerdown')
+    pointer(sliders[1], 'pointerover')
+    pointer(page, 'pointerover')
+    expect(told).toEqual(['zoom'])
+    pointer(page, 'pointerup')
+    expect(told).toEqual(['zoom', null])
+    done()
+  })
+
+  test('a finger that lifts is at none', () => {
+    const { told, sliders, pointer, done } = attended()
+    pointer(sliders[2], 'pointerover', 'touch')
+    pointer(sliders[2], 'pointerdown', 'touch')
+    pointer(sliders[2], 'pointerup', 'touch')
+    expect(told).toEqual(['hue', null])
+    done()
+  })
+
+  test('keys that move a slider put her at it, until they go elsewhere', () => {
+    const { told, sliders, done } = attended()
+    sliders[1].value = '4'
+    sliders[1].dispatchEvent(new Event('input', { bubbles: true }))
+    sliders[1].dispatchEvent(new Event('focusout', { bubbles: true }))
+    expect(told).toEqual(['folds', null])
+    done()
+  })
+
+  test('she is told once for as long as she stays', () => {
+    const { told, panel, sliders, pointer, done } = attended()
+    pointer(sliders[0], 'pointerover')
+    pointer(panel.querySelector("[data-tweak-key='zoom'] span")!, 'pointerover')
+    pointer(sliders[0], 'pointerover')
+    expect(told).toEqual(['zoom'])
+    done()
+  })
+})
+
+describe('Spike: a page that cannot show what she is at', () => {
+  test('what the page throws is said, and she is told of the next one', () => {
+    const seen: (string | null)[] = []
+    const { errors, sliders, pointer, done } = attended(key => {
+      seen.push(key)
+      if (key === 'zoom') throw new Error('no such step')
+    })
+    pointer(sliders[0], 'pointerover')
+    pointer(sliders[2], 'pointerover')
+    expect(errors).toEqual(['tweak: the page could not be told the person is at zoom: no such step'])
+    expect(seen).toEqual(['zoom', 'hue'])
+    done()
+  })
+})

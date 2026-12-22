@@ -50,6 +50,10 @@ export interface TweakOptions<V extends TweakValues = TweakValues> {
   onChange: (values: V) => void
   onError: (where: string, e: unknown) => void
   onReset: () => void
+  // "this way the parameters you choose are all consequential"
+  // 「[Fable 5.2] Told the key of the tweak the person is at: under the pointer, held, or moved by keys; and null once at none.」
+  // 「[Fable 5.2] So the page can show what that tweak tunes while it is tuned.」
+  onAt?: (key: string | null) => void
   // 「[Opus 5.5] Where tweak keeps the values, so a reload comes back to them. One per page by default.」
   keep?: string
   // "somehow possible to lock it in what i set it to ?"
@@ -264,6 +268,7 @@ export function tweakElement<V extends TweakValues>(options: TweakOptions<V>): E
 function switchRow(o: TweakOptions, kept: Keeper, p: TweakSwitch, shown: (() => void)[], showLock: () => void): HTMLElement {
   const row = document.createElement('div')
   row.className = 'tweak-row'
+  row.dataset.tweakKey = p.key
   gapAt(row, 'md')
   const name = document.createElement('span')
   name.textContent = p.label
@@ -368,6 +373,7 @@ function build(o: TweakOptions, kept: Keeper): HTMLElement {
       }
       const row = document.createElement('label')
       row.className = 'tweak-row'
+      row.dataset.tweakKey = p.key
       gapAt(row, 'md')
       const name = document.createElement('span')
       name.textContent = p.label
@@ -455,7 +461,55 @@ function build(o: TweakOptions, kept: Keeper): HTMLElement {
   panel.append(actions)
   showAll()
   kept.watch(showAll)
+  if (o.onAt) attend(o, panel)
   return panel
+}
+
+// "this way the parameters you choose are all consequential"
+// 「[Fable 5.2] Which tweak the person is at, told to the page each time it changes.」
+function attend(o: TweakOptions, panel: HTMLElement): void {
+  let at: string | null = null
+  let held = false
+  let over: EventTarget | null = null
+  const tell = (key: string | null): void => {
+    if (key === at) return
+    at = key
+    try {
+      o.onAt?.(key)
+    } catch (e) {
+      o.onError(`tweak: the page could not be told the person is at ${key ?? 'no tweak'}`, e)
+    }
+  }
+  const rowOf = (t: EventTarget | null): string | null => {
+    const el = t as HTMLElement | null
+    if (!el || typeof el.closest !== 'function' || !panel.contains(el)) return null
+    return el.closest<HTMLElement>('[data-tweak-key]')?.dataset.tweakKey ?? null
+  }
+  // 「[Fable 5.2] The pointer is over one thing at a time, anywhere on the page: over a row it is at that tweak, over anything else at none.」
+  document.addEventListener('pointerover', ev => {
+    over = ev.target
+    if (!held) tell(rowOf(over))
+  })
+  // 「[Fable 5.2] A slider being dragged is held, also while the pointer strays off its row.」
+  panel.addEventListener('pointerdown', ev => {
+    const key = rowOf(ev.target)
+    if (!key) return
+    held = true
+    tell(key)
+  })
+  // 「[Fable 5.2] Let go, a mouse is where it was last over; a finger that lifted is over nothing.」
+  const letGo = (ev: Event): void => {
+    if (!held) return
+    held = false
+    tell((ev as PointerEvent).pointerType === 'mouse' ? rowOf(over) : null)
+  }
+  document.addEventListener('pointerup', letGo)
+  document.addEventListener('pointercancel', letGo)
+  // 「[Fable 5.2] Keys move a slider with the pointer anywhere, until the keys go elsewhere.」
+  panel.addEventListener('input', ev => tell(rowOf(ev.target)))
+  panel.addEventListener('focusout', ev => {
+    if (!held && rowOf(ev.target) === at && rowOf(over) !== at) tell(null)
+  })
 }
 
 // 「[Opus 5.5] The name it had while elements were glyphs.」
