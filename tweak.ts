@@ -27,7 +27,7 @@ export type Tweak = TweakParam | TweakSwitch
 
 // "not as profiles per se, but more like scenes"
 // "it would change the tweak parameters as well."
-// One of the things a piece can be. It brings tweaks of its own, shown under the ones every scene has while it is the one in use.
+// 「[Fable 5.2] One of the things a piece can be. It brings tweaks of its own, shown under the ones every scene has while it is the one in use.」
 export interface TweakScene {
   name: string
   params: readonly Tweak[]
@@ -164,7 +164,7 @@ export function startScene(o: Pick<TweakOptions, 'scenes' | 'values'>): void {
 function keeper(o: TweakOptions) {
   const store = o.store ?? browserStore(o.keep, o.onError)
   const kept: Kept = { current: '1', profiles: {} }
-  // A profile kept before there were scenes names none: it is in the scene the piece starts in.
+  // 「[Fable 5.2] A profile kept before there were scenes names none: it is in the scene the piece starts in.」
   const own: TweakValues = o.scenes?.length ? { [SCENE]: o.values[SCENE] } : {}
   // 「[Opus 5.5] What was kept, pulled into each tweak's range; what is not a number is left out.」
   const usable = (raw: unknown): TweakValues => {
@@ -176,7 +176,7 @@ function keeper(o: TweakOptions) {
         if (typeof v === 'boolean') values[p.key] = v
       } else if (typeof v === 'number' && Number.isFinite(v)) values[p.key] = Math.min(p.max, Math.max(p.min, v))
     }
-    // A scene that was kept and is no longer one is left out.
+    // 「[Fable 5.2] A scene that was kept and is no longer one is left out.」
     const scene = (raw as Record<string, unknown>)[SCENE]
     if (typeof scene === 'string' && o.scenes?.some(s => s.name === scene)) values[SCENE] = scene
     return values
@@ -394,8 +394,8 @@ function build(o: TweakOptions, kept: Keeper): HTMLElement {
       rows.append(row)
     }
   }
-  // The scenes: one press each, the one in use held, and under them the tweaks of the one in use.
-  // Every scene's tweaks are built once; only those of the one in use are shown.
+  // 「[Fable 5.2] The scenes: one press each, the one in use held, and under them the tweaks of the one in use.」
+  // 「[Fable 5.2] Every scene's tweaks are built once; only those of the one in use are shown.」
   if (o.scenes?.length) {
     const scenes = document.createElement('div')
     scenes.className = 'tweak-scenes'
@@ -404,7 +404,7 @@ function build(o: TweakOptions, kept: Keeper): HTMLElement {
     const each = o.scenes.map(scene => {
       const pick = document.createElement('button')
       pick.textContent = scene.name
-      // What the piece throws on its way into a scene is said, and it is in the scene it was in; nothing is kept.
+      // 「[Fable 5.2] What the piece throws on its way into a scene is said, and it is in the scene it was in; nothing is kept.」
       pick.addEventListener('click', () => {
         const was = o.values[SCENE]
         o.values[SCENE] = scene.name
