@@ -47,6 +47,12 @@ tweak brings its own look as one `<style data-tweak>` placed first in
 
 「[Fable 5.2] `scenes: [{ name, params }]`: a press for each scene, and under them the tweaks of the one in use; `params` are the ones every scene has. `values.scene` names the scene in use, so it is kept, in each profile, and locked with the rest.」
 
+## 「[Fable 5.2] Which tweak the person is at」
+
+"this way the parameters you choose are all consequential"
+
+「[Fable 5.2] `onAt(key)`: the page is told the tweak the person is at (under the pointer, held, or moved by keys) and `null` once at none, so it can show what that tweak tunes while it is tuned.」
+
 ## 「[Opus 5.6] Example」
 
 "i dont know of tweak has an example, but it should be demonstrated"
