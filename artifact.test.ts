@@ -330,6 +330,13 @@ describe('Spike: a profile that leaves something out', () => {
     expect(t.values).toEqual({ glow: 0.1, specks: false })
   })
 
+  test('kept before the piece had a number, it has that number as the piece brings it, not as the other profile has it', async () => {
+    const t = await some({ laye: { glow: 0.77, specks: true }, QNTX: { glow: 0.1, specks: false } }, { current: 'laye', profiles: { laye: { glow: 0.5, specks: true }, QNTX: { glow: 0.2 } } })
+    expect(t.values).toEqual({ glow: 0.5, specks: true })
+    t.pick('QNTX')
+    expect(t.values).toEqual({ glow: 0.2, specks: false })
+  })
+
   test('no profiles at all is a piece without them: reset goes back to where it started', async () => {
     const t = await some({})
     t.values.glow = 0.9

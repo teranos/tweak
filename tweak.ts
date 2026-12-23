@@ -181,9 +181,9 @@ function keeper(o: TweakOptions) {
   const given = profilesOf(o)
   const brought = Object.keys(given)
   const kept: Kept = { current: brought[0] ?? '1', profiles: {} }
-  // 「[Opus 5.6] What the piece brings is there from the start, and stays there whatever was kept.」
+  // 「[Opus 5.6] What the piece brings is there from the start, and stays there whatever was kept; a number kept before there was one is as it brings it.」
   const bring = () => {
-    for (const name of brought) kept.profiles[name] ??= { ...given[name] }
+    for (const name of brought) kept.profiles[name] = { ...given[name], ...kept.profiles[name] }
   }
   bring()
   if (brought.length) Object.assign(o.values, kept.profiles[kept.current])
