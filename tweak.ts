@@ -25,12 +25,26 @@ export interface TweakSwitch {
 
 export type Tweak = TweakParam | TweakSwitch
 
-export type TweakValues = Record<string, number | boolean>
+// "not as profiles per se, but more like scenes"
+// "it would change the tweak parameters as well."
+// 「[Fable 5.2] One of the things a piece can be. It brings tweaks of its own, shown under the ones every scene has while it is the one in use.」
+export interface TweakScene {
+  name: string
+  params: readonly Tweak[]
+}
+
+/** The scene in use is one of the values, so it is kept, in each profile, and locked like the rest. */
+export const SCENE = 'scene'
+
+export type TweakValues = Record<string, number | boolean | string>
 
 const isSwitch = (p: Tweak): p is TweakSwitch => 'on' in p
 
 export interface TweakOptions<V extends TweakValues = TweakValues> {
+  /** Tuned whatever the scene. */
   params: readonly Tweak[]
+  /** values.scene names the one in use; without it, the first is. */
+  scenes?: readonly TweakScene[]
   // Changed in place, so the host keeps reading the one object it owns.
   values: V
   onChange: (values: V) => void
@@ -73,7 +87,9 @@ export interface TweakStore {
 export const TWEAK_CSS = `
 [data-element-id='tweak'], [data-element-id='tweak'] * { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 400; font-style: normal; }
 .tweak { display: flex; flex-direction: column; white-space: normal; text-align: left; }
-.tweak-profiles { display: flex; flex-wrap: wrap; align-items: center; }
+.tweak-profiles, .tweak-scenes { display: flex; flex-wrap: wrap; align-items: center; }
+.tweak-scene { display: flex; flex-direction: column; }
+.tweak-scene[hidden] { display: none; }
 .tweak-rows { display: flex; flex-direction: column; }
 .tweak-row { display: grid; grid-template-columns: minmax(90px, 140px) 1fr 44px; align-items: center; min-height: 24px; }
 .tweak-row > span:first-child { overflow-wrap: break-word; word-break: break-word; opacity: 0.85; }
@@ -90,7 +106,7 @@ export const TWEAK_CSS = `
 .tweak-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; }
 .tweak button:not([data-switch]):not([data-press]) { font: inherit; color: inherit; background: transparent; cursor: pointer;
   border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-radius: 4px; opacity: 0.6; }
-.tweak button[aria-pressed='true'] { opacity: 1; border-color: currentColor; }
+.tweak button[aria-pressed='true']:not([data-switch]):not([data-press]) { opacity: 1; border-color: currentColor; }
 `
 
 // One style, first in <head>, so any host stylesheet that follows wins.
@@ -137,19 +153,32 @@ export function browserStore(keep: string | undefined, onError: TweakOptions['on
   }
 }
 
+/** Every tweak there is: the ones every scene has, then each scene's own. */
+const every = (o: TweakOptions): readonly Tweak[] => [...o.params, ...(o.scenes ?? []).flatMap(s => s.params)]
+
+/** A piece with scenes is always in one of them: the one its values name, or the first. */
+export function startScene(o: Pick<TweakOptions, 'scenes' | 'values'>): void {
+  if (o.scenes?.length && !o.scenes.some(s => s.name === o.values[SCENE])) o.values[SCENE] = o.scenes[0].name
+}
+
 function keeper(o: TweakOptions) {
   const store = o.store ?? browserStore(o.keep, o.onError)
   const kept: Kept = { current: '1', profiles: {} }
+  // 「[Fable 5.2] A profile kept before there were scenes names none: it is in the scene the piece starts in.」
+  const own: TweakValues = o.scenes?.length ? { [SCENE]: o.values[SCENE] } : {}
   // 「[Opus 5.5] What was kept, pulled into each tweak's range; what is not a number is left out.」
   const usable = (raw: unknown): TweakValues => {
     const values: TweakValues = {}
     if (raw === null || typeof raw !== 'object') return values
-    for (const p of o.params) {
+    for (const p of every(o)) {
       const v = (raw as Record<string, unknown>)[p.key]
       if (isSwitch(p)) {
         if (typeof v === 'boolean') values[p.key] = v
       } else if (typeof v === 'number' && Number.isFinite(v)) values[p.key] = Math.min(p.max, Math.max(p.min, v))
     }
+    // 「[Fable 5.2] A scene that was kept and is no longer one is left out.」
+    const scene = (raw as Record<string, unknown>)[SCENE]
+    if (typeof scene === 'string' && o.scenes?.some(s => s.name === scene)) values[SCENE] = scene
     return values
   }
   const write = () => store.write(kept)
@@ -166,7 +195,7 @@ function keeper(o: TweakOptions) {
     }
     const values = kept.profiles[kept.current]
     if (values && Object.keys(values).length) {
-      Object.assign(o.values, values)
+      Object.assign(o.values, own, values)
       o.onChange(o.values)
     }
   }
@@ -198,7 +227,7 @@ function keeper(o: TweakOptions) {
     use(name: string) {
       if (!(name in kept.profiles)) return
       kept.current = name
-      Object.assign(o.values, kept.profiles[name])
+      Object.assign(o.values, own, kept.profiles[name])
       write()
       o.onChange(o.values)
     },
@@ -211,6 +240,10 @@ export function tweakElement<V extends TweakValues>(options: TweakOptions<V>): E
   // 「[Opus 5.6] The host's own type is for the host; in here a value is a number or a boolean.」
   const o = options as unknown as TweakOptions
   let panel: HTMLElement | null = null
+  const keys = [SCENE, ...every(o).map(p => p.key)]
+  const twice = keys.filter((key, i) => keys.indexOf(key) !== i)
+  if (twice.length) o.onError('tweak: more than one tweak has this key, so they move as one', new Error(twice.join(', ')))
+  startScene(o)
   const kept = keeper(o)
   kept.restore()
   return {
@@ -280,7 +313,8 @@ function build(o: TweakOptions, kept: Keeper): HTMLElement {
   })
   const showLock = () => {
     const locked = o.locked?.()
-    lock?.hold(locked && o.params.every(p => locked[p.key] === o.values[p.key]) ? 'this is what is locked' : null)
+    const same = locked && locked[SCENE] === o.values[SCENE] && every(o).every(p => locked[p.key] === o.values[p.key])
+    lock?.hold(same ? 'this is what is locked' : null)
   }
   shown.push(showLock)
 
@@ -311,53 +345,98 @@ function build(o: TweakOptions, kept: Keeper): HTMLElement {
   shown.push(showProfiles)
   panel.append(profiles)
 
-  let group: string | null = null
-  let rows = panel
-  for (const p of o.params) {
-    if (p.group !== group) {
-      group = p.group
-      rows = document.createElement('div')
-      rows.className = 'tweak-rows'
-      gapAt(rows, 'md')
-      panel.append(rows)
-      if (group) {
-        const heading = document.createElement('div')
-        heading.className = 'tweak-group'
-        heading.textContent = group
-        rows.append(heading)
+  const rowsOf = (params: readonly Tweak[], into: HTMLElement): void => {
+    let group: string | null = null
+    let rows = into
+    for (const p of params) {
+      if (p.group !== group) {
+        group = p.group
+        rows = document.createElement('div')
+        rows.className = 'tweak-rows'
+        gapAt(rows, 'md')
+        into.append(rows)
+        if (group) {
+          const heading = document.createElement('div')
+          heading.className = 'tweak-group'
+          heading.textContent = group
+          rows.append(heading)
+        }
       }
+      if (isSwitch(p)) {
+        rows.append(switchRow(o, kept, p, shown, showLock))
+        continue
+      }
+      const row = document.createElement('label')
+      row.className = 'tweak-row'
+      gapAt(row, 'md')
+      const name = document.createElement('span')
+      name.textContent = p.label
+      const range = document.createElement('input')
+      range.type = 'range'
+      range.min = String(p.min)
+      range.max = String(p.max)
+      range.step = String(p.step)
+      const exact = document.createElement('span')
+      exact.className = 'tweak-exact'
+      const show = () => {
+        range.value = exact.textContent = String(o.values[p.key])
+      }
+      show()
+      shown.push(show)
+      range.addEventListener('input', () => {
+        o.values[p.key] = Math.min(p.max, Math.max(p.min, Number(range.value)))
+        exact.textContent = String(o.values[p.key])
+        kept.save()
+        o.onChange(o.values)
+        showLock()
+      })
+      row.append(name, range, exact)
+      rows.append(row)
     }
-    if (isSwitch(p)) {
-      rows.append(switchRow(o, kept, p, shown, showLock))
-      continue
-    }
-    const row = document.createElement('label')
-    row.className = 'tweak-row'
-    gapAt(row, 'md')
-    const name = document.createElement('span')
-    name.textContent = p.label
-    const range = document.createElement('input')
-    range.type = 'range'
-    range.min = String(p.min)
-    range.max = String(p.max)
-    range.step = String(p.step)
-    const exact = document.createElement('span')
-    exact.className = 'tweak-exact'
-    const show = () => {
-      range.value = exact.textContent = String(o.values[p.key])
-    }
-    show()
-    shown.push(show)
-    range.addEventListener('input', () => {
-      o.values[p.key] = Math.min(p.max, Math.max(p.min, Number(range.value)))
-      exact.textContent = String(o.values[p.key])
-      kept.save()
-      o.onChange(o.values)
-      showLock()
-    })
-    row.append(name, range, exact)
-    rows.append(row)
   }
+  // 「[Fable 5.2] The scenes: one press each, the one in use held, and under them the tweaks of the one in use.」
+  // 「[Fable 5.2] Every scene's tweaks are built once; only those of the one in use are shown.」
+  if (o.scenes?.length) {
+    const scenes = document.createElement('div')
+    scenes.className = 'tweak-scenes'
+    gapAt(scenes, 'sm')
+    panel.append(scenes)
+    const each = o.scenes.map(scene => {
+      const pick = document.createElement('button')
+      pick.textContent = scene.name
+      // 「[Fable 5.2] What the piece throws on its way into a scene is said, and it is in the scene it was in; nothing is kept.」
+      pick.addEventListener('click', () => {
+        const was = o.values[SCENE]
+        o.values[SCENE] = scene.name
+        try {
+          o.onChange(o.values)
+        } catch (e) {
+          o.values[SCENE] = was
+          o.onError(`tweak: the scene ${scene.name} could not be shown`, e)
+          return
+        }
+        kept.save()
+        showAll()
+      })
+      scenes.append(pick)
+      const own = document.createElement('div')
+      own.className = 'tweak-scene'
+      own.dataset.scene = scene.name
+      gapAt(own, 'lg')
+      rowsOf(scene.params, own)
+      panel.append(own)
+      return { scene, pick, own }
+    })
+    shown.push(() => {
+      for (const { scene, pick, own } of each) {
+        const inUse = o.values[SCENE] === scene.name
+        pick.setAttribute('aria-pressed', String(inUse))
+        own.hidden = !inUse || scene.params.length === 0
+      }
+    })
+  }
+
+  rowsOf(o.params, panel)
 
   const actions = document.createElement('div')
   actions.className = 'tweak-actions'

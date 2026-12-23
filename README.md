@@ -40,6 +40,13 @@ number is refused through `onError` and the old value is kept.
 tweak brings its own look as one `<style data-tweak>` placed first in
 `<head>`, so any host stylesheet can override it.
 
+## 「[Fable 5.2] Scenes」
+
+"not as profiles per se, but more like scenes"
+"it would change the tweak parameters as well."
+
+「[Fable 5.2] `scenes: [{ name, params }]`: a press for each scene, and under them the tweaks of the one in use; `params` are the ones every scene has. `values.scene` names the scene in use, so it is kept, in each profile, and locked with the rest.」
+
 ## 「[Opus 5.6] Example」
 
 "i dont know of tweak has an example, but it should be demonstrated"

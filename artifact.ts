@@ -1,5 +1,5 @@
 import type { Kept, TweakOptions, TweakStore, TweakValues } from './tweak'
-import { browserStore } from './tweak'
+import { browserStore, startScene } from './tweak'
 
 // "somehow possible to lock it in what i set it to ?"
 // "would you not say that Claude artifacts and tweak would be a natural combo to support well?"
@@ -89,6 +89,7 @@ function artifactStore(doc: Doc, first: unknown, onError: TweakOptions['onError'
 /** 「[Opus 5.6] What tweak needs on this page for whoever is looking: null when it is not theirs to tune.」 */
 export async function tweakForArtifact<V extends TweakValues>(options: ArtifactTweakOptions<V>): Promise<TweakOptions | null> {
   const o = options as unknown as ArtifactTweakOptions
+  startScene(o)
   let locked: TweakValues = { ...o.values }
   const browser = browserStore(o.keep, o.onError)
   const here: TweakOptions = {

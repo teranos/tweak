@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { LOCKED_FILE, tweakForArtifact } from './artifact'
-import { type Tweak, tweakElement } from './tweak'
+import { type Tweak, type TweakScene, tweakElement } from './tweak'
 
 // "somehow possible to lock it in what i set it to ?"
 // "would you not say that Claude artifacts and tweak would be a natural combo to support well?"
@@ -141,5 +141,54 @@ describe('Jenny: she and Claude tune the same page', () => {
     localStorage.setItem('tweak:laye', JSON.stringify({ current: '1', profiles: { 1: { glow: 0.77, specks: true } } }))
     artifact()
     expect((await opened()).values.glow).toBe(0.77)
+  })
+})
+
+// "not as profiles per se, but more like scenes"
+// "it would change the tweak parameters as well."
+describe('Jenny: the scene she locks is the one everyone gets', () => {
+  const STAGE: TweakScene[] = [
+    { name: 'specks', params: [{ key: 'many', label: 'how many', group: 'the dark', min: 0, max: 12, step: 1 }] },
+    { name: 'lines', params: [{ key: 'rows', label: 'rows', group: 'the dark', min: 1, max: 40, step: 1 }] },
+  ]
+  async function staged() {
+    const values: Record<string, number | boolean | string> = { glow: 0.5, specks: true, many: 6, rows: 12 }
+    const errors: string[] = []
+    const o = await tweakForArtifact({ keep: 'laye', params: PARAMS, scenes: STAGE, values, onChange: () => {}, onError: (w, e) => errors.push(`${w}: ${e}`) })
+    const panel = tweakElement(o!).renderContent()
+    document.body.append(panel)
+    const press = (id: string) => panel.querySelector(`[data-press='tweak-${id}']`) as HTMLButtonElement
+    const pick = (n: number) => ([...panel.querySelectorAll('.tweak-scenes button')] as HTMLButtonElement[])[n]
+    return { values, errors, press, pick }
+  }
+
+  test('a page that names no scene is locked in the first, and the lock is held from the start', async () => {
+    artifact()
+    const t = await staged()
+    expect(t.values.scene).toBe('specks')
+    expect(t.press('lock').getAttribute('aria-disabled')).toBe('true')
+  })
+
+  test('another scene is not what is locked; lock writes the scene and the tweaks of every scene into the file of the page', async () => {
+    const a = artifact()
+    const t = await staged()
+    t.pick(1).click()
+    expect(t.press('lock').getAttribute('aria-disabled')).not.toBe('true')
+    t.press('lock').click()
+    await wait(20)
+    expect(a.files).toEqual([{ [LOCKED_FILE]: `globalThis.tweakLocked = ${JSON.stringify({ glow: 0.5, specks: true, many: 6, rows: 12, scene: 'lines' })}\n` }])
+    expect(t.press('lock').getAttribute('aria-disabled')).toBe('true')
+    expect(t.errors).toEqual([])
+  })
+
+  test('the scene is kept in the artifact with the rest, and reset goes back to the locked one', async () => {
+    const a = artifact()
+    const t = await staged()
+    t.pick(1).click()
+    await wait(700)
+    expect(a.writes).toEqual([{ current: '1', profiles: { 1: { glow: 0.5, specks: true, many: 6, rows: 12, scene: 'lines' } } }])
+    t.press('reset').click()
+    expect(t.values.scene).toBe('specks')
+    expect(t.pick(0).getAttribute('aria-pressed')).toBe('true')
   })
 })
