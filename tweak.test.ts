@@ -311,7 +311,7 @@ describe('Jenny: scenes, each with tweaks of its own', () => {
     const { panel, own } = staged()
     expect([own('specks').hidden, own('lines').hidden]).toEqual([false, true])
     expect([...panel.children].map(c => c.className)).toEqual([
-      'tweak-profiles', 'tweak-scenes', 'tweak-scene', 'tweak-scene', 'tweak-rows', 'tweak-rows', 'tweak-actions',
+      'tweak-head', 'tweak-scenes', 'tweak-scene', 'tweak-scene', 'tweak-rows', 'tweak-rows', 'tweak-actions',
     ])
     expect(own('lines').querySelector('.tweak-group')?.textContent).toBe('the dark')
   })

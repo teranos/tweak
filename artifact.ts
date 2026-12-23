@@ -1,5 +1,5 @@
 import type { Kept, TweakOptions, TweakStore, TweakValues } from './tweak'
-import { browserStore, startScene } from './tweak'
+import { browserStore, profilesOf, startScene } from './tweak'
 
 // "somehow possible to lock it in what i set it to ?"
 // "would you not say that Claude artifacts and tweak would be a natural combo to support well?"
@@ -93,7 +93,8 @@ export async function tweakForArtifact<V extends TweakValues>(options: ArtifactT
   // "the fixed one would be just like a profile in tweak terms"
   // 「[Opus 5.6] A piece that brings profiles has each of them locked by itself, and the file has them all by name:」
   // 「[Opus 5.6] the page starts from { ...PROFILES, ...globalThis.tweakLocked }.」
-  const each: Record<string, TweakValues> | null = o.profiles ? { ...o.profiles } : null
+  const brought = profilesOf(o)
+  const each = Object.keys(brought).length ? brought : null
   let locked: TweakValues = { ...o.values }
   const lockedAs = (profile: string): TweakValues | undefined => (each ? each[profile] : locked)
   const browser = browserStore(o.keep, o.onError)

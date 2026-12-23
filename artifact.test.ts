@@ -41,7 +41,7 @@ async function opened(values: Record<string, number | boolean> = { glow: 0.5, sp
   const o = await tweakForArtifact({ keep: 'laye', params: PARAMS, values, onChange: v => changes.push({ ...v }), onError: (w, e) => errors.push(`${w}: ${e}`) })
   const panel = o && tweakElement(o).renderContent()
   if (panel) document.body.append(panel)
-  const press = (id: string) => panel!.querySelector(`[data-press="tweak-${id}"]`) as HTMLButtonElement
+  const press = (id: string) => panel!.querySelector(`[data-press="tweak-${id}"], [data-switch="tweak-${id}"]`) as HTMLButtonElement
   const glow = () => panel!.querySelector('input[type="range"]') as HTMLInputElement
   const move = (to: string) => { glow().value = to; glow().dispatchEvent(new Event('input')) }
   return { values, changes, errors, panel, press, glow, move }
@@ -69,13 +69,13 @@ describe('Tim: tweak on an artifact', () => {
   test('lock writes what is tuned into the page’s own file, and is then held: that is what is locked', async () => {
     const a = artifact()
     const t = await opened()
-    expect(t.press('lock').getAttribute('aria-disabled')).toBe('true')
+    expect(t.press('lock').getAttribute('aria-checked')).toBe('true')
     t.move('0.25')
-    expect(t.press('lock').getAttribute('aria-disabled')).not.toBe('true')
+    expect(t.press('lock').getAttribute('aria-checked')).toBe('false')
     t.press('lock').click()
     await wait(20)
     expect(a.files).toEqual([{ [LOCKED_FILE]: 'globalThis.tweakLocked = {"glow":0.25,"specks":true}\n' }])
-    expect(t.press('lock').getAttribute('aria-disabled')).toBe('true')
+    expect(t.press('lock').getAttribute('aria-checked')).toBe('true')
     // 「[Opus 5.6] The draft is kept before the lock, so a page that reloads because of it comes back the same.」
     expect(a.writes.length).toBe(1)
   })
@@ -107,7 +107,7 @@ describe('Spike: who else looks, and what fails', () => {
     t.press('lock').click()
     await wait(20)
     expect(t.panel!.textContent).toContain('capability_disabled: the artifact is shared publicly')
-    expect(t.press('lock').getAttribute('aria-disabled')).not.toBe('true')
+    expect(t.press('lock').getAttribute('aria-checked')).toBe('false')
   })
 
   test('a page that is no artifact keeps in the browser, and has no lock', async () => {
@@ -157,7 +157,7 @@ describe('Jenny: the scene she locks is the one everyone gets', () => {
     const o = await tweakForArtifact({ keep: 'laye', params: PARAMS, scenes: STAGE, values, onChange: () => {}, onError: (w, e) => errors.push(`${w}: ${e}`) })
     const panel = tweakElement(o!).renderContent()
     document.body.append(panel)
-    const press = (id: string) => panel.querySelector(`[data-press='tweak-${id}']`) as HTMLButtonElement
+    const press = (id: string) => panel.querySelector(`[data-press='tweak-${id}'], [data-switch='tweak-${id}']`) as HTMLButtonElement
     const pick = (n: number) => ([...panel.querySelectorAll('.tweak-scenes button')] as HTMLButtonElement[])[n]
     return { values, errors, press, pick }
   }
@@ -166,18 +166,18 @@ describe('Jenny: the scene she locks is the one everyone gets', () => {
     artifact()
     const t = await staged()
     expect(t.values.scene).toBe('specks')
-    expect(t.press('lock').getAttribute('aria-disabled')).toBe('true')
+    expect(t.press('lock').getAttribute('aria-checked')).toBe('true')
   })
 
   test('another scene is not what is locked; lock writes the scene and the tweaks of every scene into the file of the page', async () => {
     const a = artifact()
     const t = await staged()
     t.pick(1).click()
-    expect(t.press('lock').getAttribute('aria-disabled')).not.toBe('true')
+    expect(t.press('lock').getAttribute('aria-checked')).toBe('false')
     t.press('lock').click()
     await wait(20)
     expect(a.files).toEqual([{ [LOCKED_FILE]: `globalThis.tweakLocked = ${JSON.stringify({ glow: 0.5, specks: true, many: 6, rows: 12, scene: 'lines' })}\n` }])
-    expect(t.press('lock').getAttribute('aria-disabled')).toBe('true')
+    expect(t.press('lock').getAttribute('aria-checked')).toBe('true')
     expect(t.errors).toEqual([])
   })
 
@@ -205,7 +205,7 @@ describe('Tim: the profiles a piece brings', () => {
     document.body.append(panel)
     const names = () => ([...panel.querySelectorAll('.tweak-profiles button')] as HTMLButtonElement[])
     const pick = (name: string) => names().find(b => b.textContent === name)!.click()
-    const press = (id: string) => panel.querySelector(`[data-press='tweak-${id}']`) as HTMLButtonElement
+    const press = (id: string) => panel.querySelector(`[data-press='tweak-${id}'], [data-switch='tweak-${id}']`) as HTMLButtonElement
     const move = (to: string) => { const r = panel.querySelector('input[type="range"]') as HTMLInputElement; r.value = to; r.dispatchEvent(new Event('input')) }
     return { values, errors, names, pick, press, move }
   }
@@ -215,7 +215,7 @@ describe('Tim: the profiles a piece brings', () => {
     const t = await brought()
     expect(t.names().map(b => b.textContent)).toEqual(['laye', 'QNTX', '+'])
     expect(t.values).toEqual(FIXED.laye)
-    expect(t.press('lock').getAttribute('aria-disabled')).toBe('true')
+    expect(t.press('lock').getAttribute('aria-checked')).toBe('true')
     await wait(700)
     expect(a.writes).toEqual([])
   })
@@ -246,9 +246,9 @@ describe('Tim: the profiles a piece brings', () => {
     t.press('lock').click()
     await wait(20)
     expect(a.files).toEqual([{ [LOCKED_FILE]: `globalThis.tweakLocked = ${JSON.stringify({ laye: FIXED.laye, QNTX: { glow: 0.2, specks: false } })}\n` }])
-    expect(t.press('lock').getAttribute('aria-disabled')).toBe('true')
+    expect(t.press('lock').getAttribute('aria-checked')).toBe('true')
     t.pick('laye')
-    expect(t.press('lock').getAttribute('aria-disabled')).toBe('true')
+    expect(t.press('lock').getAttribute('aria-checked')).toBe('true')
     expect(t.errors).toEqual([])
   })
 
@@ -268,5 +268,72 @@ describe('Tim: the profiles a piece brings', () => {
     const t = await brought()
     expect(t.names().map(b => b.textContent)).toEqual(['laye', 'QNTX', '1', '+'])
     expect(t.values.glow).toBe(0.33)
+  })
+})
+
+// "for the lock i would like it if it was a toggle, and when i change the toggle should spring back to indicate unsaved, or unlocked state."
+describe('Tim: the lock is a toggle', () => {
+  test('a change springs it back to unlocked, and tuning back to what is locked locks it again', async () => {
+    const a = artifact()
+    const t = await opened()
+    const lock = () => [t.press('lock').getAttribute('role'), t.press('lock').getAttribute('aria-checked')]
+    expect(lock()).toEqual(['switch', 'true'])
+    t.move('0.25')
+    expect(lock()).toEqual(['switch', 'false'])
+    t.move('0.5')
+    expect(lock()).toEqual(['switch', 'true'])
+    expect(a.files).toEqual([])
+  })
+
+  test('flipping it while nothing is unsaved leaves it locked, and writes nothing', async () => {
+    const a = artifact()
+    const t = await opened()
+    t.press('lock').click()
+    await wait(20)
+    expect(t.press('lock').getAttribute('aria-checked')).toBe('true')
+    expect(a.files).toEqual([])
+  })
+
+  test('what is moved while it is being locked is not locked', async () => {
+    let done = () => {}
+    artifact({ publish: () => new Promise<void>(ok => { done = ok }) })
+    const t = await opened()
+    t.move('0.25')
+    t.press('lock').click()
+    await wait(20)
+    t.move('0.3')
+    done()
+    await wait(20)
+    expect(t.press('lock').getAttribute('aria-checked')).toBe('false')
+  })
+})
+
+describe('Spike: a profile that leaves something out', () => {
+  const some = async (profiles: Record<string, Record<string, number | boolean>>, stored?: unknown) => {
+    artifact({ stored })
+    const values: Record<string, number | boolean> = { glow: 0, specks: false }
+    const o = await tweakForArtifact({ keep: 'laye', params: PARAMS, profiles, values, onChange: () => {}, onError: () => {} })
+    const panel = tweakElement(o!).renderContent()
+    return { values, o: o!, pick: (name: string) => ([...panel.querySelectorAll('.tweak-profiles button')] as HTMLButtonElement[]).find(b => b.textContent === name)!.click() }
+  }
+
+  test('has it as the piece starts, on reset too', async () => {
+    const t = await some({ laye: { glow: 0.77 } })
+    t.values.specks = true
+    t.o.onReset('laye')
+    expect(t.values).toEqual({ glow: 0.77, specks: false })
+  })
+
+  test('has it as the piece starts, whatever was kept and whatever the first one says', async () => {
+    const t = await some({ laye: { glow: 0.77, specks: true }, QNTX: { glow: 0.1 } }, { current: '1', profiles: { 1: { glow: 0.33, specks: true } } })
+    t.pick('QNTX')
+    expect(t.values).toEqual({ glow: 0.1, specks: false })
+  })
+
+  test('no profiles at all is a piece without them: reset goes back to where it started', async () => {
+    const t = await some({})
+    t.values.glow = 0.9
+    t.o.onReset('1')
+    expect(t.values).toEqual({ glow: 0, specks: false })
   })
 })

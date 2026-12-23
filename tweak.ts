@@ -60,7 +60,8 @@ export interface TweakOptions<V extends TweakValues = TweakValues> {
   // 「[Opus 5.5] Where tweak keeps the values, so a reload comes back to them. One per page by default.」
   keep?: string
   // "somehow possible to lock it in what i set it to ?"
-  // 「[Opus 5.6] Makes what is tuned the page's own. Given, tweak has a lock, held while what is tuned is what is locked.」
+  // "for the lock i would like it if it was a toggle, and when i change the toggle should spring back to indicate unsaved, or unlocked state."
+  // 「[Opus 5.6] Makes what is tuned the page's own. Given, tweak has a lock, a switch: locked while what is tuned is what is locked.」
   onLock?: (values: V, profile: string) => void | Promise<void>
   locked?: (profile: string) => TweakValues | undefined
   // 「[Opus 5.6] Where it is kept, when not in this browser.」
@@ -94,6 +95,8 @@ export interface TweakStore {
 export const TWEAK_CSS = `
 [data-element-id='tweak'], [data-element-id='tweak'] * { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 400; font-style: normal; }
 .tweak { display: flex; flex-direction: column; white-space: normal; text-align: left; }
+.tweak-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  position: sticky; top: 0; z-index: 1; background: var(--glass-thin, rgb(0 0 0 / 0.42)); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
 .tweak-profiles, .tweak-scenes { display: flex; flex-wrap: wrap; align-items: center; }
 .tweak-scene { display: flex; flex-direction: column; }
 .tweak-scene[hidden] { display: none; }
@@ -168,13 +171,18 @@ export function startScene(o: Pick<TweakOptions, 'scenes' | 'values'>): void {
   if (o.scenes?.length && !o.scenes.some(s => s.name === o.values[SCENE])) o.values[SCENE] = o.scenes[0].name
 }
 
+/** 「[Opus 5.6] The profiles the piece brings, each whole: what one leaves out is as the piece starts.」 */
+export const profilesOf = (o: Pick<TweakOptions, 'profiles' | 'values'>): Record<string, TweakValues> =>
+  Object.fromEntries(Object.entries(o.profiles ?? {}).map(([name, values]) => [name, { ...o.values, ...values }]))
+
 function keeper(o: TweakOptions) {
   const store = o.store ?? browserStore(o.keep, o.onError)
-  const brought = Object.keys(o.profiles ?? {})
+  const given = profilesOf(o)
+  const brought = Object.keys(given)
   const kept: Kept = { current: brought[0] ?? '1', profiles: {} }
   // 「[Opus 5.6] What the piece brings is there from the start, and stays there whatever was kept.」
   const bring = () => {
-    for (const name of brought) kept.profiles[name] ??= { ...o.values, ...o.profiles![name] }
+    for (const name of brought) kept.profiles[name] ??= { ...given[name] }
   }
   bring()
   if (brought.length) Object.assign(o.values, kept.profiles[kept.current])
@@ -323,19 +331,23 @@ function build(o: TweakOptions, kept: Keeper): HTMLElement {
     for (const show of shown) show()
   }
   const { onLock } = o
-  const lock = onLock && pressFrom({
+  const isLocked = () => {
+    const locked = o.locked?.(kept.current())
+    return !!locked && locked[SCENE] === o.values[SCENE] && every(o).every(p => locked[p.key] === o.values[p.key])
+  }
+  // 「[Opus 5.6] It says what is so, whoever pressed it: a change unlocks, and what is locked and unchanged stays locked.」
+  const lock = onLock && switchFrom({
     id: 'tweak-lock',
-    title: 'lock',
-    does: async () => {
-      await onLock(o.values, kept.current())
+    label: 'lock',
+    on: 'locked',
+    off: 'unlocked',
+    value: isLocked(),
+    does: async next => {
+      if (next) await onLock(o.values, kept.current())
       showLock()
     },
   })
-  const showLock = () => {
-    const locked = o.locked?.(kept.current())
-    const same = locked && locked[SCENE] === o.values[SCENE] && every(o).every(p => locked[p.key] === o.values[p.key])
-    lock?.hold(same ? 'this is what is locked' : null)
-  }
+  const showLock = () => lock?.set(isLocked())
   shown.push(showLock)
 
   const profiles = document.createElement('div')
@@ -363,7 +375,13 @@ function build(o: TweakOptions, kept: Keeper): HTMLElement {
     profiles.append(add)
   }
   shown.push(showProfiles)
-  panel.append(profiles)
+  // 「[Opus 5.6] The lock is the profile's, so it stands beside it: in sight, however far down the change is, when it springs back.」
+  const head = document.createElement('div')
+  head.className = 'tweak-head'
+  gapAt(head, 'md')
+  head.append(profiles)
+  if (lock) head.append(lock.element)
+  panel.append(head)
 
   const rowsOf = (params: readonly Tweak[], into: HTMLElement): void => {
     let group: string | null = null
@@ -472,7 +490,6 @@ function build(o: TweakOptions, kept: Keeper): HTMLElement {
     },
   })
   actions.append(reset.element)
-  if (lock) actions.append(lock.element)
   panel.append(actions)
   showAll()
   kept.watch(showAll)
