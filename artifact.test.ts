@@ -192,3 +192,81 @@ describe('Jenny: the scene she locks is the one everyone gets', () => {
     expect(t.pick(0).getAttribute('aria-pressed')).toBe('true')
   })
 })
+
+// "so i can tweak both the QNTX and Laye circle buttons."
+// "well, the fixed one would be just like a profile in tweak terms"
+describe('Tim: the profiles a piece brings', () => {
+  const FIXED = { laye: { glow: 0.77, specks: true }, QNTX: { glow: 0.1, specks: false } }
+  async function brought() {
+    const values: Record<string, number | boolean> = { glow: 0, specks: false }
+    const errors: string[] = []
+    const o = await tweakForArtifact({ keep: 'laye', params: PARAMS, profiles: FIXED, values, onChange: () => {}, onError: (w, e) => errors.push(`${w}: ${e}`) })
+    const panel = tweakElement(o!).renderContent()
+    document.body.append(panel)
+    const names = () => ([...panel.querySelectorAll('.tweak-profiles button')] as HTMLButtonElement[])
+    const pick = (name: string) => names().find(b => b.textContent === name)!.click()
+    const press = (id: string) => panel.querySelector(`[data-press='tweak-${id}']`) as HTMLButtonElement
+    const move = (to: string) => { const r = panel.querySelector('input[type="range"]') as HTMLInputElement; r.value = to; r.dispatchEvent(new Event('input')) }
+    return { values, errors, names, pick, press, move }
+  }
+
+  test('they are there by name, it starts in the first, and nothing is written by looking', async () => {
+    const a = artifact()
+    const t = await brought()
+    expect(t.names().map(b => b.textContent)).toEqual(['laye', 'QNTX', '+'])
+    expect(t.values).toEqual(FIXED.laye)
+    expect(t.press('lock').getAttribute('aria-disabled')).toBe('true')
+    await wait(700)
+    expect(a.writes).toEqual([])
+  })
+
+  test('each is tuned by itself, and reset gives each its own back', async () => {
+    artifact()
+    const t = await brought()
+    t.move('0.5')
+    t.pick('QNTX')
+    expect(t.values).toEqual(FIXED.QNTX)
+    t.move('0.2')
+    t.pick('laye')
+    expect(t.values.glow).toBe(0.5)
+    t.pick('QNTX')
+    expect(t.values.glow).toBe(0.2)
+    t.press('reset').click()
+    expect(t.values).toEqual(FIXED.QNTX)
+    t.pick('laye')
+    expect(t.values.glow).toBe(0.5)
+    expect(FIXED.laye.glow).toBe(0.77)
+  })
+
+  test('lock locks the one in use and leaves the other as it is', async () => {
+    const a = artifact()
+    const t = await brought()
+    t.pick('QNTX')
+    t.move('0.2')
+    t.press('lock').click()
+    await wait(20)
+    expect(a.files).toEqual([{ [LOCKED_FILE]: `globalThis.tweakLocked = ${JSON.stringify({ laye: FIXED.laye, QNTX: { glow: 0.2, specks: false } })}\n` }])
+    expect(t.press('lock').getAttribute('aria-disabled')).toBe('true')
+    t.pick('laye')
+    expect(t.press('lock').getAttribute('aria-disabled')).toBe('true')
+    expect(t.errors).toEqual([])
+  })
+
+  test('one made with + stands after them, and reset takes it to the first', async () => {
+    artifact()
+    const t = await brought()
+    t.pick('QNTX')
+    t.pick('+')
+    expect(t.names().map(b => b.textContent)).toEqual(['laye', 'QNTX', '3', '+'])
+    expect(t.values).toEqual(FIXED.QNTX)
+    t.press('reset').click()
+    expect(t.values).toEqual(FIXED.laye)
+  })
+
+  test('what was kept before the piece brought any is still there, beside them', async () => {
+    artifact({ stored: { current: '1', profiles: { 1: { glow: 0.33, specks: true } } } })
+    const t = await brought()
+    expect(t.names().map(b => b.textContent)).toEqual(['laye', 'QNTX', '1', '+'])
+    expect(t.values.glow).toBe(0.33)
+  })
+})

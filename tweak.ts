@@ -49,7 +49,10 @@ export interface TweakOptions<V extends TweakValues = TweakValues> {
   values: V
   onChange: (values: V) => void
   onError: (where: string, e: unknown) => void
-  onReset: () => void
+  // "the fixed one would be just like a profile in tweak terms"
+  // 「[Opus 5.6] The profiles the piece brings, by name; it starts in the first. Reset and lock are told which one is in use.」
+  profiles?: Readonly<Record<string, TweakValues>>
+  onReset: (profile: string) => void
   // "this way the parameters you choose are all consequential"
   // 「[Fable 5.2] Told the key of the tweak the person is at: under the pointer, held, or moved by keys; and null once at none.」
   // 「[Fable 5.2] So the page can show what that tweak tunes while it is tuned.」
@@ -58,8 +61,8 @@ export interface TweakOptions<V extends TweakValues = TweakValues> {
   keep?: string
   // "somehow possible to lock it in what i set it to ?"
   // 「[Opus 5.6] Makes what is tuned the page's own. Given, tweak has a lock, held while what is tuned is what is locked.」
-  onLock?: (values: V) => void | Promise<void>
-  locked?: () => TweakValues
+  onLock?: (values: V, profile: string) => void | Promise<void>
+  locked?: (profile: string) => TweakValues | undefined
   // 「[Opus 5.6] Where it is kept, when not in this browser.」
   store?: TweakStore
 }
@@ -167,7 +170,14 @@ export function startScene(o: Pick<TweakOptions, 'scenes' | 'values'>): void {
 
 function keeper(o: TweakOptions) {
   const store = o.store ?? browserStore(o.keep, o.onError)
-  const kept: Kept = { current: '1', profiles: {} }
+  const brought = Object.keys(o.profiles ?? {})
+  const kept: Kept = { current: brought[0] ?? '1', profiles: {} }
+  // 「[Opus 5.6] What the piece brings is there from the start, and stays there whatever was kept.」
+  const bring = () => {
+    for (const name of brought) kept.profiles[name] ??= { ...o.values, ...o.profiles![name] }
+  }
+  bring()
+  if (brought.length) Object.assign(o.values, kept.profiles[kept.current])
   // 「[Fable 5.2] A profile kept before there were scenes names none: it is in the scene the piece starts in.」
   const own: TweakValues = o.scenes?.length ? { [SCENE]: o.values[SCENE] } : {}
   // 「[Opus 5.5] What was kept, pulled into each tweak's range; what is not a number is left out.」
@@ -196,7 +206,9 @@ function keeper(o: TweakOptions) {
     } else {
       // 「[Opus 5.5] Kept before there were profiles: that is the first one.」
       kept.profiles['1'] = usable(raw)
+      kept.current = '1'
     }
+    bring()
     const values = kept.profiles[kept.current]
     if (values && Object.keys(values).length) {
       Object.assign(o.values, own, values)
@@ -213,7 +225,10 @@ function keeper(o: TweakOptions) {
       kept.profiles[kept.current] = { ...o.values }
       write()
     },
-    names: () => (Object.keys(kept.profiles).length ? Object.keys(kept.profiles) : [kept.current]),
+    names: () => {
+      const names = Object.keys(kept.profiles)
+      return names.length ? [...brought, ...names.filter(name => !brought.includes(name))] : [kept.current]
+    },
     current: () => kept.current,
     // 「[Opus 5.5] A new profile starts from what is tuned now, and is the one in use.」
     add(): string {
@@ -312,12 +327,12 @@ function build(o: TweakOptions, kept: Keeper): HTMLElement {
     id: 'tweak-lock',
     title: 'lock',
     does: async () => {
-      await onLock(o.values)
+      await onLock(o.values, kept.current())
       showLock()
     },
   })
   const showLock = () => {
-    const locked = o.locked?.()
+    const locked = o.locked?.(kept.current())
     const same = locked && locked[SCENE] === o.values[SCENE] && every(o).every(p => locked[p.key] === o.values[p.key])
     lock?.hold(same ? 'this is what is locked' : null)
   }
@@ -451,7 +466,7 @@ function build(o: TweakOptions, kept: Keeper): HTMLElement {
     id: 'tweak-reset',
     title: 'reset',
     does: () => {
-      o.onReset()
+      o.onReset(kept.current())
       showAll()
       kept.save()
     },

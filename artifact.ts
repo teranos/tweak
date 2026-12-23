@@ -90,12 +90,18 @@ function artifactStore(doc: Doc, first: unknown, onError: TweakOptions['onError'
 export async function tweakForArtifact<V extends TweakValues>(options: ArtifactTweakOptions<V>): Promise<TweakOptions | null> {
   const o = options as unknown as ArtifactTweakOptions
   startScene(o)
+  // "the fixed one would be just like a profile in tweak terms"
+  // 「[Opus 5.6] A piece that brings profiles has each of them locked by itself, and the file has them all by name:」
+  // 「[Opus 5.6] the page starts from { ...PROFILES, ...globalThis.tweakLocked }.」
+  const each: Record<string, TweakValues> | null = o.profiles ? { ...o.profiles } : null
   let locked: TweakValues = { ...o.values }
+  const lockedAs = (profile: string): TweakValues | undefined => (each ? each[profile] : locked)
   const browser = browserStore(o.keep, o.onError)
   const here: TweakOptions = {
     ...o,
     store: browser,
-    onReset: () => { Object.assign(o.values, locked); o.onChange(o.values) },
+    // 「[Opus 5.6] A profile that was never locked goes back to the one the piece starts in.」
+    onReset: profile => { Object.assign(o.values, lockedAs(profile) ?? Object.values(each!)[0]); o.onChange(o.values) },
   }
   const claude = (globalThis as { claude?: ClaudeHere }).claude
   if (!claude) return here
@@ -121,16 +127,17 @@ export async function tweakForArtifact<V extends TweakValues>(options: ArtifactT
 
   const self = await claude.use('artifact')
   if (self) {
-    here.locked = () => locked
-    here.onLock = async values => {
+    here.locked = lockedAs
+    here.onLock = async (values, profile) => {
       const lock = { ...values }
       await flush()
       try {
-        await self.publish({ [LOCKED_FILE]: `globalThis.tweakLocked = ${JSON.stringify(lock)}\n` })
+        await self.publish({ [LOCKED_FILE]: `globalThis.tweakLocked = ${JSON.stringify(each ? { ...each, [profile]: lock } : lock)}\n` })
       } catch (e) {
         throw whole(e)
       }
-      locked = lock
+      if (each) each[profile] = lock
+      else locked = lock
     }
   }
   return here

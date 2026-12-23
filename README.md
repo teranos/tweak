@@ -47,6 +47,12 @@ tweak brings its own look as one `<style data-tweak>` placed first in
 
 「[Fable 5.2] `scenes: [{ name, params }]`: a press for each scene, and under them the tweaks of the one in use; `params` are the ones every scene has. `values.scene` names the scene in use, so it is kept, in each profile, and locked with the rest.」
 
+## 「[Opus 5.6] Profiles a piece brings」
+
+"well, the fixed one would be just like a profile in tweak terms"
+
+「[Opus 5.6] `profiles: { name: values }`: there from the start, by name, beside the ones `+` makes. `onReset`, `onLock` and `locked` are told the profile in use.」
+
 ## 「[Fable 5.2] Which tweak the person is at」
 
 "this way the parameters you choose are all consequential"
