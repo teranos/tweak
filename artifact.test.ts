@@ -1,0 +1,145 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { LOCKED_FILE, tweakForArtifact } from './artifact'
+import { type Tweak, tweakElement } from './tweak'
+
+// "somehow possible to lock it in what i set it to ?"
+// "would you not say that Claude artifacts and tweak would be a natural combo to support well?"
+
+const PARAMS: Tweak[] = [
+  { key: 'glow', label: 'glow', group: 'laye', min: 0, max: 1, step: 0.01 },
+  { key: 'specks', label: 'specks', group: 'laye', on: 'shown', off: 'hidden' },
+]
+type Snap = { exists: boolean; data(): unknown; metadata: { fromCache: boolean; hasPendingWrites: boolean } }
+const wait = (ms = 0) => new Promise(done => setTimeout(done, ms))
+
+// 「[Opus 5.6] An artifact as its runtime contract describes it: who looks, one store, and files it saves into itself.」
+function artifact(o: { owner?: boolean; stored?: unknown; publish?: (files: Record<string, string>) => Promise<unknown> } = {}) {
+  const store = new Map<string, unknown>()
+  if (o.stored) store.set('tweak/laye', o.stored)
+  const heard: ((s: Snap) => void)[] = []
+  const files: Record<string, string>[] = []
+  const writes: unknown[] = []
+  const snap = (path: string): Snap => ({ exists: store.has(path), data: () => store.get(path), metadata: { fromCache: false, hasPendingWrites: false } })
+  const has: Record<string, unknown> = {
+    user: { isOwner: async () => o.owner ?? true },
+    db: {
+      doc: (path: string) => ({
+        get: async () => snap(path),
+        set: async (body: unknown) => { writes.push(body); store.set(path, body); for (const h of heard) h(snap(path)) },
+        onSnapshot: (next: (s: Snap) => void) => { heard.push(next); next(snap(path)); return () => {} },
+      }),
+    },
+    artifact: { publish: o.publish ?? (async (f: Record<string, string>) => { files.push(f); return { version: 'v2' } }) },
+  }
+  ;(globalThis as any).claude = { use: async (name: string) => has[name] ?? null }
+  return { files, writes, said: (body: unknown) => { store.set('tweak/laye', body); for (const h of heard) h(snap('tweak/laye')) } }
+}
+
+async function opened(values: Record<string, number | boolean> = { glow: 0.5, specks: true }) {
+  const changes: Record<string, number | boolean>[] = []
+  const errors: string[] = []
+  const o = await tweakForArtifact({ keep: 'laye', params: PARAMS, values, onChange: v => changes.push({ ...v }), onError: (w, e) => errors.push(`${w}: ${e}`) })
+  const panel = o && tweakElement(o).renderContent()
+  if (panel) document.body.append(panel)
+  const press = (id: string) => panel!.querySelector(`[data-press="tweak-${id}"]`) as HTMLButtonElement
+  const glow = () => panel!.querySelector('input[type="range"]') as HTMLInputElement
+  const move = (to: string) => { glow().value = to; glow().dispatchEvent(new Event('input')) }
+  return { values, changes, errors, panel, press, glow, move }
+}
+
+beforeEach(() => { localStorage.clear(); document.body.innerHTML = '' })
+afterEach(() => { delete (globalThis as any).claude })
+
+describe('Tim: tweak on an artifact', () => {
+  test('what is tuned is kept in the artifact, once for a burst of moves', async () => {
+    const a = artifact()
+    const t = await opened()
+    for (const to of ['0.6', '0.7', '0.8']) t.move(to)
+    await wait(700)
+    expect(a.writes).toEqual([{ current: '1', profiles: { 1: { glow: 0.8, specks: true } } }])
+    expect(t.errors).toEqual([])
+  })
+
+  test('it comes back from the artifact in a browser that never saw it', async () => {
+    artifact({ stored: { current: '2', profiles: { 1: { glow: 0.1 }, 2: { glow: 0.9, specks: false } } } })
+    const t = await opened()
+    expect(t.values).toEqual({ glow: 0.9, specks: false })
+  })
+
+  test('lock writes what is tuned into the page’s own file, and is then held: that is what is locked', async () => {
+    const a = artifact()
+    const t = await opened()
+    expect(t.press('lock').getAttribute('aria-disabled')).toBe('true')
+    t.move('0.25')
+    expect(t.press('lock').getAttribute('aria-disabled')).not.toBe('true')
+    t.press('lock').click()
+    await wait(20)
+    expect(a.files).toEqual([{ [LOCKED_FILE]: 'globalThis.tweakLocked = {"glow":0.25,"specks":true}\n' }])
+    expect(t.press('lock').getAttribute('aria-disabled')).toBe('true')
+    // 「[Opus 5.6] The draft is kept before the lock, so a page that reloads because of it comes back the same.」
+    expect(a.writes.length).toBe(1)
+  })
+
+  test('reset goes back to what is locked', async () => {
+    artifact()
+    const t = await opened()
+    t.move('0.25')
+    t.press('lock').click()
+    await wait(20)
+    t.move('0.9')
+    t.press('reset').click()
+    expect(t.values.glow).toBe(0.25)
+    expect(t.changes.at(-1)?.glow).toBe(0.25)
+    expect(t.glow().value).toBe('0.25')
+  })
+})
+
+describe('Spike: who else looks, and what fails', () => {
+  test('someone who does not own it sees no tweak', async () => {
+    artifact({ owner: false })
+    expect((await opened()).panel).toBeNull()
+  })
+
+  test('a lock the artifact refuses is said beside the press, whole, and is not held as locked', async () => {
+    artifact({ publish: async () => { throw { code: 'capability_disabled', message: 'the artifact is shared publicly' } } })
+    const t = await opened()
+    t.move('0.25')
+    t.press('lock').click()
+    await wait(20)
+    expect(t.panel!.textContent).toContain('capability_disabled: the artifact is shared publicly')
+    expect(t.press('lock').getAttribute('aria-disabled')).not.toBe('true')
+  })
+
+  test('a page that is no artifact keeps in the browser, and has no lock', async () => {
+    const t = await opened()
+    expect(t.press('lock')).toBeNull()
+    t.move('0.3')
+    expect(localStorage.getItem('tweak:laye')).toContain('0.3')
+  })
+})
+
+describe('Jenny: she and Claude tune the same page', () => {
+  test('what is written to the artifact from elsewhere moves her sliders, and is not written back', async () => {
+    const a = artifact()
+    const t = await opened()
+    a.said({ current: '1', profiles: { 1: { glow: 0.33, specks: false } } })
+    expect(t.values).toEqual({ glow: 0.33, specks: false })
+    expect(t.glow().value).toBe('0.33')
+    await wait(700)
+    expect(a.writes).toEqual([])
+  })
+
+  test('what arrives while she is moving a slider does not take it from her', async () => {
+    const a = artifact()
+    const t = await opened()
+    t.move('0.8')
+    a.said({ current: '1', profiles: { 1: { glow: 0.1, specks: true } } })
+    expect(t.values.glow).toBe(0.8)
+  })
+
+  test('what her browser kept before the artifact did is where she starts', async () => {
+    localStorage.setItem('tweak:laye', JSON.stringify({ current: '1', profiles: { 1: { glow: 0.77, specks: true } } }))
+    artifact()
+    expect((await opened()).values.glow).toBe(0.77)
+  })
+})
