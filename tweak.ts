@@ -96,7 +96,8 @@ export const TWEAK_CSS = `
 [data-element-id='tweak'], [data-element-id='tweak'] * { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 400; font-style: normal; }
 .tweak { display: flex; flex-direction: column; white-space: normal; text-align: left; }
 .tweak-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-  position: sticky; top: 0; z-index: 1; background: var(--glass-thin, rgb(0 0 0 / 0.42)); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  position: sticky; top: 0; z-index: 1; --tweak-glass: var(--glass-thin, rgb(0 0 0 / 0.42));
+  background: linear-gradient(var(--tweak-glass), var(--tweak-glass)), linear-gradient(var(--tweak-glass), var(--tweak-glass)), linear-gradient(var(--tweak-glass), var(--tweak-glass)); }
 .tweak-profiles, .tweak-scenes { display: flex; flex-wrap: wrap; align-items: center; }
 .tweak-scene { display: flex; flex-direction: column; }
 .tweak-scene[hidden] { display: none; }
