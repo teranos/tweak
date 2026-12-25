@@ -279,6 +279,8 @@ export function tweakElement<V extends TweakValues>(options: TweakOptions<V>): E
     title: 'tweak',
     symbol: '≈',
     opensAs: 'window',
+    // "when I open Tweak on the phone, it opens for the bottom half of the phone screen"
+    opensHalf: true,
     // 「[Opus 5.5] vitreous's thin glass, made of what the page says its glass is made of (--glass-rgb).」
     color: 'var(--glass-thin, rgb(0 0 0 / 0.42))',
     border: '1px solid var(--glass-thin-border, rgb(255 255 255 / 0.12))',
