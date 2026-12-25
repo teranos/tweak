@@ -1,0 +1,14 @@
+name: take
+on: { push: { branches: [take-elements] } }
+jobs:
+  take:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.4 }
+      - run: bun add --exact @jsr/teranos__elements@1.50.0
+      - run: |
+          grep -n version node_modules/@jsr/teranos__elements/package.json
+          bun test
+      - run: base64 -w 200 bun.lock | sed 's/^/LOCK /'
