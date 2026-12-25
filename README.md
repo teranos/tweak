@@ -59,6 +59,13 @@ tweak brings its own look as one `<style data-tweak>` placed first in
 
 「[Fable 5.2] `onAt(key)`: the page is told the tweak the person is at (under the pointer, held, or moved by keys) and `null` once at none, so it can show what that tweak tunes while it is tuned.」
 
+## 「[Opus 5.6] Each thing has its own」
+
+"the normal Tweak window to be like the entry point"
+"all the scene things should go in there, and then all the card things should be in its own thing"
+
+「[Opus 5.6] `of: 'card'` on a tweak: tweak opens on the things there are, one press each, and behind it only that thing's tweaks. The scenes are in `scene`. A swipe from left to right goes out, or a press on the thing's name. `onIn(of)` tells the page. Without `of`, everything is on one, as it was.」
+
 ## 「[Opus 5.6] Example」
 
 "i dont know of tweak has an example, but it should be demonstrated"

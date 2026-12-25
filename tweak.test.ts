@@ -513,3 +513,118 @@ describe('Spike: a page that cannot show what she is at', () => {
     done()
   })
 })
+
+// "All of them are just crammed together on like the same thing."
+// "the normal Tweak window to be like the entry point"
+// "all the scene things should go in there, and then all the card things should be in its own thing"
+describe('each thing has its own tweaks', () => {
+  const n = (key: string, group: string, of?: string) => ({ key, label: key, group, min: 0, max: 10, step: 1, ...(of ? { of } : {}) })
+  const made = (more: object = {}) => {
+    localStorage.clear()
+    const values: Record<string, number | boolean | string> = { round: 1, tall: 2, row: 3, haze: 4, drift: 5, near: 6 }
+    const went: (string | null)[] = []
+    const panel = tweakElement({
+      params: [n('haze', 'light', 'scene'), n('round', '', 'card'), n('tall', 'bars', 'card'), n('row', '', 'list')],
+      scenes: [{ name: 'mist', params: [n('drift', '')] }, { name: 'lines', params: [n('near', '')] }],
+      values, onChange() {}, onError() {}, onReset() {}, onIn: (name: string | null) => went.push(name), ...more,
+    }).renderContent()
+    document.body.replaceChildren(panel)
+    const things = () => [...panel.querySelectorAll<HTMLButtonElement>('.tweak-things button')]
+    const seen = () => [...panel.querySelectorAll<HTMLElement>('[data-tweak-key]')].filter(r => !r.closest('[hidden]')).map(r => r.dataset.tweakKey!)
+    return { values, went, panel, things, seen, into: (name: string) => things().find(b => b.textContent === name)!.click() }
+  }
+  const swipe = (on: Element, dx: number, dy = 0) => {
+    const touch = (type: string, x: number, y: number) => {
+      const ev = new Event(type, { bubbles: true }) as Event & Record<string, unknown>
+      const at = [{ clientX: x, clientY: y }]
+      Object.assign(ev, { touches: type === 'touchend' ? [] : at, changedTouches: at })
+      on.dispatchEvent(ev)
+    }
+    touch('touchstart', 100, 100)
+    touch('touchend', 100 + dx, 100 + dy)
+  }
+
+  test('Tim: it opens on the things there are, each once, and no slider', () => {
+    const { things, seen, panel } = made()
+    expect(things().map(b => b.textContent)).toEqual(['scene', 'card', 'list'])
+    expect(seen()).toEqual([])
+    expect(panel.querySelector('.tweak-scenes')!.closest('[hidden]')).not.toBeNull()
+  })
+
+  test('Tim: a press goes into one thing, and shows that thing and nothing else', () => {
+    const { into, seen, went, panel } = made()
+    into('card')
+    expect(seen()).toEqual(['round', 'tall'])
+    expect(panel.querySelector('.tweak-things')!.closest('[hidden]')).not.toBeNull()
+    expect(went).toEqual(['card'])
+  })
+
+  test('Tim: the scenes and what is of the scene in use are in the scene', () => {
+    const { into, seen, panel } = made()
+    into('scene')
+    expect(panel.querySelector('.tweak-scenes')!.closest('[hidden]')).toBeNull()
+    expect(seen()).toEqual(['drift', 'haze'])
+    ;([...panel.querySelectorAll<HTMLButtonElement>('.tweak-scenes button')].find(b => b.textContent === 'lines')!).click()
+    expect(seen()).toEqual(['near', 'haze'])
+  })
+
+  test('Tim: swiped left to right it comes out again', () => {
+    const { into, seen, panel, went } = made()
+    into('list')
+    swipe(panel.querySelector('[data-tweak-key="row"] span')!, 90)
+    expect(seen()).toEqual([])
+    expect(went).toEqual(['list', null])
+  })
+
+  test('Spike: a slider moved left to right is a slider, and up, down or right to left goes nowhere', () => {
+    const { into, seen, panel } = made()
+    into('list')
+    swipe(panel.querySelector('[data-tweak-key="row"] input')!, 90)
+    const name = panel.querySelector('[data-tweak-key="row"] span')!
+    swipe(name, -90)
+    swipe(name, 70, 90)
+    swipe(name, 20)
+    expect(seen()).toEqual(['row'])
+  })
+
+  test('Spike: with a mouse there is no swipe, so the name of the thing goes out', () => {
+    const { into, seen, panel } = made()
+    into('card')
+    const name = [...panel.querySelectorAll<HTMLButtonElement>('.tweak-out')].find(b => !b.closest('[hidden]'))!
+    expect(name.textContent).toBe('card')
+    name.click()
+    expect(seen()).toEqual([])
+  })
+
+  test('Spike: tweaks that are of nothing are all on one, as they were', () => {
+    const { things, seen } = made({ params: [n('round', 'card'), n('row', 'list')], scenes: undefined })
+    expect(things()).toEqual([])
+    expect(seen()).toEqual(['round', 'row'])
+  })
+
+  test('Jenny: a profile picked inside a thing shows that thing as the profile has it, and stays there', () => {
+    const { into, seen, panel, values } = made()
+    into('card')
+    ;[...panel.querySelectorAll<HTMLButtonElement>('.tweak-profiles button')].find(b => b.textContent === '+')!.click()
+    const slider = panel.querySelector<HTMLInputElement>('[data-tweak-key="round"] input')!
+    slider.value = '9'
+    slider.dispatchEvent(new Event('input', { bubbles: true }))
+    ;[...panel.querySelectorAll<HTMLButtonElement>('.tweak-profiles button')].find(b => b.textContent === '1')!.click()
+    expect(values.round).toBe(1)
+    expect(seen()).toEqual(['round', 'tall'])
+  })
+
+  // "when I open Tweak on the phone, it opens for the bottom half of the phone screen"
+  test('Jenny: under a finger it is a panel however little its entry holds, and with a mouse a window', () => {
+    const had = window.matchMedia
+    const options = { params: PARAMS, values: { zoom: 1, folds: 3, hue: 0 }, onChange() {}, onError() {}, onReset() {} }
+    try {
+      for (const [points, opens] of [['coarse', 'panel'], ['fine', 'window']] as const) {
+        window.matchMedia = ((query: string) => ({ matches: query.includes(`pointer: ${points}`) })) as unknown as typeof window.matchMedia
+        expect(tweakElement(options).opensAs).toBe(opens)
+      }
+    } finally {
+      window.matchMedia = had
+    }
+  })
+})

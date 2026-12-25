@@ -8,6 +8,9 @@ export interface TweakParam {
   key: string
   label: string
   group: string
+  // "all the card things should be in its own thing, and then right, like the bars, they are part of the card in this case"
+  // 「[Opus 5.6] The thing it is of. Once any tweak says one, tweak opens on the things there are, and each has its own behind a press.」
+  of?: string
   min: number
   max: number
   step: number
@@ -19,6 +22,7 @@ export interface TweakSwitch {
   key: string
   label: string
   group: string
+  of?: string
   on: string
   off: string
 }
@@ -37,6 +41,8 @@ export interface TweakScene {
 export const SCENE = 'scene'
 
 export type TweakValues = Record<string, number | boolean | string>
+
+const asks = (query: string): boolean => typeof window.matchMedia === 'function' && window.matchMedia(query).matches
 
 const isSwitch = (p: Tweak): p is TweakSwitch => 'on' in p
 
@@ -57,6 +63,8 @@ export interface TweakOptions<V extends TweakValues = TweakValues> {
   // 「[Fable 5.2] Told the key of the tweak the person is at: under the pointer, held, or moved by keys; and null once at none.」
   // 「[Fable 5.2] So the page can show what that tweak tunes while it is tuned.」
   onAt?: (key: string | null) => void
+  // 「[Opus 5.6] Told the thing the person went into, and null once they are out: so the page can show that thing while it is tuned.」
+  onIn?: (of: string | null) => void
   // 「[Opus 5.5] Where tweak keeps the values, so a reload comes back to them. One per page by default.」
   keep?: string
   // "somehow possible to lock it in what i set it to ?"
@@ -114,6 +122,11 @@ export const TWEAK_CSS = `
 .tweak input[type='range']::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: currentColor; }
 :where([data-element-id='tweak']) .title-bar { display: flex; align-items: center; box-sizing: border-box; width: 100%; height: 32px; padding: 0 8px; flex-shrink: 0; cursor: move; user-select: none; }
 :where([data-element-id='tweak']) .title-bar button { font: inherit; color: inherit; background: transparent; border: 0; opacity: 0.6; cursor: pointer; }
+.tweak-place { display: flex; flex-direction: column; }
+.tweak-place[hidden] { display: none; }
+.tweak-road { overflow-x: clip; }
+.tweak-things { display: flex; flex-direction: column; align-items: flex-start; }
+.tweak button.tweak-thing, .tweak button.tweak-out { min-height: 44px; border: 0; padding: 0; text-align: left; opacity: 0.85; }
 .tweak-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; }
 .tweak button:not([data-switch]):not([data-press]) { font: inherit; color: inherit; background: transparent; cursor: pointer;
   border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-radius: 4px; opacity: 0.6; }
@@ -166,6 +179,12 @@ export function browserStore(keep: string | undefined, onError: TweakOptions['on
 
 /** Every tweak there is: the ones every scene has, then each scene's own. */
 const every = (o: TweakOptions): readonly Tweak[] => [...o.params, ...(o.scenes ?? []).flatMap(s => s.params)]
+
+/** 「[Opus 5.6] The things there are, each once: the scene first when there are scenes, then as the tweaks name them. None, when no tweak names any.」 */
+const thingsOf = (o: TweakOptions): string[] => {
+  const named = o.params.flatMap(p => (p.of ? [p.of] : []))
+  return named.length ? [...new Set([...(o.scenes?.length ? [SCENE] : []), ...named])] : []
+}
 
 /** A piece with scenes is always in one of them: the one its values name, or the first. */
 export function startScene(o: Pick<TweakOptions, 'scenes' | 'values'>): void {
@@ -278,8 +297,9 @@ export function tweakElement<V extends TweakValues>(options: TweakOptions<V>): E
     id: 'tweak',
     title: 'tweak',
     symbol: '≈',
-    opensAs: 'window',
     // "when I open Tweak on the phone, it opens for the bottom half of the phone screen"
+    // 「[Opus 5.6] Half is a panel's: its entry alone would fit in a window, and that stands over what is tuned.」
+    opensAs: asks('(pointer: coarse)') ? 'panel' : 'window',
     opensHalf: true,
     // 「[Opus 5.5] vitreous's thin glass, made of what the page says its glass is made of (--glass-rgb).」
     color: 'var(--glass-thin, rgb(0 0 0 / 0.42))',
@@ -386,6 +406,24 @@ function build(o: TweakOptions, kept: Keeper): HTMLElement {
   if (lock) head.append(lock.element)
   panel.append(head)
 
+  // "the normal Tweak window to be like the entry point"
+  // 「[Opus 5.6] Each thing is a place with its tweaks in it, built once; the entry is the place with the things. Of nothing, there is one place.」
+  const things = thingsOf(o)
+  const road = document.createElement('div')
+  road.className = 'tweak-road'
+  if (things.length) panel.append(road)
+  const placeOf = (): HTMLElement => {
+    const place = document.createElement('div')
+    place.className = 'tweak-place'
+    gapAt(place, 'lg')
+    road.append(place)
+    return place
+  }
+  const entry = things.length ? placeOf() : panel
+  const places = new Map(things.map(of => [of, placeOf()]))
+  if (things.length) wayIn(o, panel, entry, places)
+  const scenePlace = places.get(SCENE) ?? entry
+
   const rowsOf = (params: readonly Tweak[], into: HTMLElement): void => {
     let group: string | null = null
     let rows = into
@@ -442,7 +480,7 @@ function build(o: TweakOptions, kept: Keeper): HTMLElement {
     const scenes = document.createElement('div')
     scenes.className = 'tweak-scenes'
     gapAt(scenes, 'sm')
-    panel.append(scenes)
+    scenePlace.append(scenes)
     const each = o.scenes.map(scene => {
       const pick = document.createElement('button')
       pick.textContent = scene.name
@@ -466,7 +504,7 @@ function build(o: TweakOptions, kept: Keeper): HTMLElement {
       own.dataset.scene = scene.name
       gapAt(own, 'lg')
       rowsOf(scene.params, own)
-      panel.append(own)
+      scenePlace.append(own)
       return { scene, pick, own }
     })
     shown.push(() => {
@@ -478,7 +516,8 @@ function build(o: TweakOptions, kept: Keeper): HTMLElement {
     })
   }
 
-  rowsOf(o.params, panel)
+  rowsOf(o.params.filter(p => !p.of), entry)
+  for (const [of, place] of places) rowsOf(o.params.filter(p => p.of === of), place)
 
   const actions = document.createElement('div')
   actions.className = 'tweak-actions'
@@ -493,11 +532,72 @@ function build(o: TweakOptions, kept: Keeper): HTMLElement {
     },
   })
   actions.append(reset.element)
-  panel.append(actions)
+  entry.append(actions)
   showAll()
   kept.watch(showAll)
   if (o.onAt) attend(o, panel)
   return panel
+}
+
+/** px: how far a finger goes to the right to come out. Seconds: how long going in or out takes. */
+const OUT = 60
+const ROAD = 0.28
+
+// "going deeper is like going right, and like coming out of it is like swiping left to right"
+// 「[Opus 5.6] From the entry into a thing, and out again. A mouse has no swipe: the thing's name, over its tweaks, is pressed.」
+function wayIn(o: TweakOptions, panel: HTMLElement, entry: HTMLElement, places: ReadonlyMap<string, HTMLElement>): void {
+  let at: string | null = null
+  let left = 0
+  const scroller = () => panel.closest<HTMLElement>('[data-scroller="body"]')
+  const go = (of: string | null): void => {
+    if (of === at) return
+    const next = of === null ? entry : places.get(of)
+    if (!next) return
+    const body = scroller()
+    if (at === null && body) left = body.scrollTop
+    at = of
+    for (const place of [entry, ...places.values()]) place.hidden = place !== next
+    if (body) body.scrollTop = of === null ? left : 0
+    if (typeof next.animate === 'function' && !asks('(prefers-reduced-motion: reduce)')) {
+      next.animate([{ transform: `translateX(${of === null ? -100 : 100}%)` }, { transform: 'none' }], { duration: ROAD * 1000, easing: 'ease-out' })
+    }
+    try {
+      o.onIn?.(of)
+    } catch (e) {
+      o.onError(`tweak: the page could not be told the person is in ${of ?? 'none of its things'}`, e)
+    }
+  }
+  const press = (kind: string, name: string, to: string | null, into: HTMLElement): void => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = kind
+    button.textContent = name
+    button.addEventListener('click', () => go(to))
+    into.append(button)
+  }
+  const list = document.createElement('div')
+  list.className = 'tweak-things'
+  entry.append(list)
+  for (const [of, place] of places) {
+    press('tweak-thing', of, of, list)
+    press('tweak-out', of, null, place)
+    place.hidden = true
+  }
+  let from: { x: number; y: number } | null = null
+  panel.addEventListener('touchstart', ev => {
+    const finger = ev.touches.length === 1 ? ev.touches[0] : undefined
+    // 「[Opus 5.6] A finger on a slider or a switch moves that.」
+    const moves = (ev.target as HTMLElement).closest('input, [data-switch]')
+    from = finger && !moves ? { x: finger.clientX, y: finger.clientY } : null
+  }, { passive: true })
+  panel.addEventListener('touchend', ev => {
+    const finger = ev.changedTouches[0]
+    if (!from || !finger) return
+    const right = finger.clientX - from.x
+    const down = Math.abs(finger.clientY - from.y)
+    from = null
+    if (right >= OUT && right >= 2 * down) go(null)
+  }, { passive: true })
 }
 
 // "this way the parameters you choose are all consequential"
