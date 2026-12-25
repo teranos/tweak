@@ -5,7 +5,7 @@
 Every number in a look is a guess until someone who can see it moves it.
 「[Opus 5.5] tweak is how they get moved: an element on the [@teranos/elements](https://jsr.io/@teranos/elements)」
 「[Opus 5.6] runtime that rests in the tray as a dot and opens as a window of tweaks:」
-「[Opus 5.6] a slider with its exact number for each number, the package's switch for what is on or off (`on`, `off`),」
+「[Opus 5.6] a slider with its exact number for each number, the package's switch for what has two named ends (`on`, `off`), its checkbox for what is there or not (`tick: true`),」
 「[Opus 5.6] grouped, kept as they are tuned, in profiles.」
 
 The panel is built once. Opening tweak again shows the same element, so a
@@ -58,6 +58,13 @@ tweak brings its own look as one `<style data-tweak>` placed first in
 "this way the parameters you choose are all consequential"
 
 「[Fable 5.2] `onAt(key)`: the page is told the tweak the person is at (under the pointer, held, or moved by keys) and `null` once at none, so it can show what that tweak tunes while it is tuned.」
+
+## 「[Opus 5.6] Each thing has its own」
+
+"the normal Tweak window to be like the entry point"
+"all the scene things should go in there, and then all the card things should be in its own thing"
+
+「[Opus 5.6] `of: 'card'` on a tweak: tweak opens on the things there are, one press each, and behind it only that thing's tweaks. The scenes are in `scene`. A swipe from left to right goes out, or a press on the thing's name. `onIn(of)` tells the page. Without `of`, everything is on one, as it was.」
 
 ## 「[Opus 5.6] Example」
 
