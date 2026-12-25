@@ -174,6 +174,44 @@ describe('Jenny: the space and the text sizes in tweak are the package’s', () 
   })
 })
 
+// "you would think there are places where the checkbox is actually applicable"
+describe('a tweak that is there or not is a box to tick', () => {
+  const ticked = (onChange: (v: Record<string, number | boolean>) => void = () => {}) => {
+    const errors: string[] = []
+    const values: Record<string, number | boolean> = { rings: true }
+    const element = tweakElement({ params: [{ key: 'rings', label: 'rings', group: 'shape', tick: true }], values, onChange, onError: (w, e) => errors.push(`${w}: ${(e as Error).message}`), onReset: () => { values.rings = true } })
+    const panel = element.renderContent()
+    document.body.replaceChildren(panel)
+    return { values, panel, errors, box: panel.querySelector<HTMLInputElement>('[data-checkbox="tweak-rings"] input')! }
+  }
+
+  test('Tim: it is the package’s checkbox, its name after it, and a press changes the value', () => {
+    localStorage.clear()
+    const seen: unknown[] = []
+    const { values, box } = ticked(v => seen.push(v.rings))
+    expect([box.checked, box.nextElementSibling!.textContent]).toEqual([true, 'rings'])
+    box.click()
+    expect([values.rings, box.checked, seen]).toEqual([false, false, [false]])
+  })
+
+  test('Spike: what the page throws is said, and it is ticked as it was', () => {
+    localStorage.clear()
+    const { values, box, errors } = ticked(v => { if (!v.rings) throw new Error('the rings stay') })
+    box.click()
+    expect([values.rings, box.checked]).toEqual([true, true])
+    expect(errors).toEqual(['tweak: rings could not be changed: the rings stay'])
+  })
+
+  test('Jenny: it is kept, and reset ticks it again', () => {
+    localStorage.clear()
+    ticked().box.click()
+    const { values, box, panel } = ticked()
+    expect([values.rings, box.checked]).toEqual([false, false])
+    ;(panel.querySelector('.tweak-actions button') as HTMLButtonElement).click()
+    expect([values.rings, box.checked]).toEqual([true, true])
+  })
+})
+
 // "tweak now also has access to togle"
 describe('Tim: a tweak that is on or off is a switch', () => {
   const WITH_SWITCH: Tweak[] = [
@@ -310,8 +348,8 @@ describe('Jenny: scenes, each with tweaks of its own', () => {
   test('only the tweaks of the scene in use are shown, under the scenes and above what every scene has', () => {
     const { panel, own } = staged()
     expect([own('specks').hidden, own('lines').hidden]).toEqual([false, true])
-    expect([...panel.children].map(c => c.className)).toEqual([
-      'tweak-head', 'tweak-scenes', 'tweak-scene', 'tweak-scene', 'tweak-rows', 'tweak-rows', 'tweak-actions',
+    expect([...panel.children].map(c => c.className || (c as HTMLElement).dataset.divider)).toEqual([
+      'tweak-head', 'horizontal', 'tweak-scenes', 'tweak-scene', 'tweak-scene', 'tweak-rows', 'horizontal', 'tweak-rows', 'tweak-actions',
     ])
     expect(own('lines').querySelector('.tweak-group')?.textContent).toBe('the dark')
   })
@@ -551,6 +589,30 @@ describe('each thing has its own tweaks', () => {
     expect(panel.querySelector('.tweak-scenes')!.closest('[hidden]')).not.toBeNull()
   })
 
+  // "It's not utilizing space really." / "can't we use the new divider"
+  test('Tim: the things stand two beside each other, a line between the rows and between the two', () => {
+    const { panel } = made()
+    const list = panel.querySelector('.tweak-things')!
+    expect([...list.querySelectorAll('.tweak-pair')].map(r => [...r.querySelectorAll('button')].map(b => b.textContent))).toEqual([['scene', 'card'], ['list']])
+    expect([...list.children].map(e => (e as HTMLElement).dataset.divider ?? 'pair')).toEqual(['pair', 'horizontal', 'pair'])
+    expect(list.querySelectorAll('.tweak-pair [data-divider="vertical"]').length).toBe(1)
+  })
+
+  test('Tim: anywhere in its half of the row goes into it, not only on its name', () => {
+    const { panel, seen, went } = made()
+    ;(panel.querySelectorAll('.tweak-cell')[1] as HTMLElement).click()
+    expect(seen()).toEqual(['round', 'tall'])
+    expect(went).toEqual(['card'])
+  })
+
+  test('Tim: inside a thing its name is on the line of the profiles, and a line stands between its groups', () => {
+    const { panel, into } = made()
+    into('card')
+    expect([...panel.querySelectorAll<HTMLElement>('.tweak-head button')].filter(b => !b.closest('[hidden]')).map(b => b.textContent)).toEqual(['card', '1', '+'])
+    const place = [...panel.querySelectorAll<HTMLElement>('.tweak-place')].find(p => !p.hidden)!
+    expect([...place.children].map(e => (e as HTMLElement).dataset.divider ?? 'rows')).toEqual(['rows', 'horizontal', 'rows'])
+  })
+
   test('Tim: a press goes into one thing, and shows that thing and nothing else', () => {
     const { into, seen, went, panel } = made()
     into('card')
@@ -574,6 +636,21 @@ describe('each thing has its own tweaks', () => {
     swipe(panel.querySelector('[data-tweak-key="row"] span')!, 90)
     expect(seen()).toEqual([])
     expect(went).toEqual(['list', null])
+  })
+
+  test('Tim: swiped in the empty room under the tweaks it comes out too', () => {
+    const { into, seen, panel } = made()
+    into('list')
+    const element = document.createElement('div')
+    element.dataset.form = 'panel'
+    panel.replaceWith(element)
+    element.append(panel)
+    swipe(element, 90)
+    expect(seen()).toEqual([])
+    element.remove()
+    into('list')
+    swipe(document.body, 90)
+    expect(seen()).toEqual(['row'])
   })
 
   test('Spike: a slider moved left to right is a slider, and up, down or right to left goes nowhere', () => {

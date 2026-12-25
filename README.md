@@ -5,7 +5,7 @@
 Every number in a look is a guess until someone who can see it moves it.
 「[Opus 5.5] tweak is how they get moved: an element on the [@teranos/elements](https://jsr.io/@teranos/elements)」
 「[Opus 5.6] runtime that rests in the tray as a dot and opens as a window of tweaks:」
-「[Opus 5.6] a slider with its exact number for each number, the package's switch for what is on or off (`on`, `off`),」
+「[Opus 5.6] a slider with its exact number for each number, the package's switch for what has two named ends (`on`, `off`), its checkbox for what is there or not (`tick: true`),」
 「[Opus 5.6] grouped, kept as they are tuned, in profiles.」
 
 The panel is built once. Opening tweak again shows the same element, so a
