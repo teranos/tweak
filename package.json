@@ -7,7 +7,7 @@
     "./page": "./page.ts"
   },
   "peerDependencies": {
-    "@jsr/teranos__elements": "1.43.1"
+    "@jsr/teranos__elements": "1.50.0"
   },
   "devDependencies": {
     "happy-dom": "20.0.11"
